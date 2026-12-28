@@ -1,0 +1,6 @@
+[Unit]
+Description=Reconnect the Wi-Fi (or reboot) if the router can't be reached
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wifi-watchdog

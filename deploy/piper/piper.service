@@ -1,0 +1,14 @@
+[Unit]
+Description=Piper text-to-speech (for the family dashboard speaker)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/piper
+Environment=PYTHONWARNINGS=ignore
+ExecStart=/opt/piper/venv/bin/python -m piper.http_server --host 127.0.0.1 --port 5000 --data-dir /opt/piper/voices -m en_GB-southern_english_female-medium
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

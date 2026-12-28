@@ -1,0 +1,83 @@
+/*
+ * Everything is sized in rem, and the root font size scales with the screen:
+ * 1rem = 20px on a 1920x1080 display. It follows the height on widescreen
+ * (16:9) displays, and the width on narrower ones such as 16:10 or 4:3
+ * tablets, so nothing runs off the side.
+ */
+:root {
+  font-size: calc(100vh / 54); /* older TV browsers, which lack min() */
+
+  --bg: #0b0f17;
+  --bg-elevated: #141a26;
+  --bg-raised: #1c2433;
+  --line: rgba(255, 255, 255, 0.08);
+
+  --ink: #f2f5fa;
+  --ink-2: #b4bccb;
+  --ink-3: #7a8497;
+
+  --accent: #6aa8ff;
+  --warm: #ffb547;
+  --hot: #ff7a59;
+  --cool: #5cc8ff;
+  --rain: #4c8dff;
+  --good: #4fd18b;
+
+  --radius: 1.2rem;
+  --gutter: 2rem;
+
+  --font: 'Inter', system-ui, sans-serif;
+  --mono: ui-monospace, monospace;
+
+  color-scheme: dark;
+}
+
+/* Narrower than 16:9 (e.g. a 4:3 iPad), for browsers without min() (Safari 10). */
+@media (max-aspect-ratio: 16/9) {
+  :root {
+    font-size: calc(100vw / 96);
+  }
+}
+
+@supports (font-size: min(1px, 2px)) {
+  :root {
+    font-size: min(calc(100vh / 54), calc(100vw / 96));
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-feature-settings: 'tnum' 1, 'cv11' 1; /* tabular numbers so clocks don't jitter */
+  -webkit-font-smoothing: antialiased;
+  cursor: none; /* kiosk: hide the pointer */
+}
+
+#app {
+  height: 100%;
+}
+
+.panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.label {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}

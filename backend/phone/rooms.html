@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Record the rooms</title>
+    <link rel="icon" href="/phone/icon-192.png" />
+    <style>
+      :root { --bg: #f4f6fa; --panel: #fff; --line: rgba(0, 0, 0, 0.12); --ink: #111827; --ink-2: #4b5563; --accent: #2563eb; --on: #fff; --good: #15803d; --bad: #dc2626; color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #0b0f17; --panel: #141a26; --line: rgba(255, 255, 255, 0.12); --ink: #f2f5fa; --ink-2: #b4bccb; --accent: #6aa8ff; --on: #06101f; --good: #4fd18b; --bad: #ff6b6b; }
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px 32px; }
+      main { max-width: 520px; margin: 0 auto; }
+      h1 { font-size: 24px; margin: 0 0 4px; }
+      p { margin: 0 0 14px; color: var(--ink-2); }
+      select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+      select { width: 100%; padding: 12px; margin-bottom: 6px; }
+      .room { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 16px; margin-bottom: 8px; text-align: left; }
+      .room b { font-size: 18px; }
+      .room span { color: var(--ink-2); font-size: 14px; text-align: right; }
+      .room .done { color: var(--good); }
+      button:disabled { opacity: 0.45; }
+      #now { background: var(--accent); color: var(--on); border-radius: 16px; padding: 18px; margin-bottom: 16px; text-align: center; }
+      #now .big { font-size: 48px; font-weight: 700; line-height: 1.1; }
+      #now button { margin-top: 10px; padding: 8px 20px; color: var(--ink); }
+      .bad { color: var(--bad); }
+      .good { color: var(--good); }
+      a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Record the rooms</h1>
+      <p>Take the phone you pick here into a room, tap the room's name, and wander slowly around it until it's done (just over a minute).</p>
+      <select id="device" aria-label="Phone to record"></select>
+      <p id="hears"></p>
+      <div id="now" hidden></div>
+      <p id="result" role="status"></p>
+      <div id="rooms"></div>
+      <p id="ready"></p>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const KEY = 'walk-device';
+      let d = null, skew = 0;
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+      async function api(method, body) {
+        const r = await fetch('/api/ble/walk', { method, headers: { 'x-phone': '1', 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+        if (r.status === 401) throw new Error('signin');
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail || 'That didn’t work');
+        return j;
+      }
+      function fail(e) {
+        if (e.message === 'signin') $('result').innerHTML = '<a href="/phone">Sign in on the phone page</a> first, then come back here.';
+        else $('result').textContent = e.message;
+        $('result').className = 'bad';
+      }
+      async function load() {
+        try {
+          d = await api('GET');
+          skew = d.now - Date.now() / 1000;
+          render();
+        } catch (e) {
+          fail(e);
+        }
+      }
+      function render() {
+        const sel = $('device');
+        if (!sel.options.length) {
+          sel.innerHTML = d.devices.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+          const want = localStorage.getItem(KEY) || (d.devices.find((x) => /iphone/i.test(x.name)) || {}).id;
+          if (want && d.devices.some((x) => x.id === want)) sel.value = want;
+        }
+        const dev = d.devices.find((x) => x.id === sel.value);
+        $('hears').textContent = !dev ? 'No phones are paired yet.' : dev.hears.length
+          ? `Heard now by: ${dev.hears.join(', ')}.` : 'Not heard by any listener right now: wake its screen and check its Bluetooth is on.';
+        $('hears').className = dev && dev.hears.length ? 'good' : 'bad';
+        const w = d.walked;
+        $('result').textContent = !w || d.walking ? '' : w.error ? `${w.room}: ${w.error}` : `${w.room} is done. On to the next room.`;
+        $('result').className = w && w.error ? 'bad' : 'good';
+        $('rooms').innerHTML = d.rooms.map((r) => {
+          const c = d.check[r.room] || {}, n = Object.values(c).reduce((a, b) => a + b, 0);
+          const mixed = Object.entries(c).filter(([k, v]) => k !== r.room && v >= n * 0.25).map(([k]) => k);
+          const note = !r.at ? 'Not recorded' : mixed.length ? `Recorded · sounds like the ${mixed.join(', ')}` : '✓ Recorded';
+          return `<button class="room" data-room="${esc(r.room)}" ${d.walking ? 'disabled' : ''}><b>${esc(r.room)}</b><span class="${r.at && !mixed.length ? 'done' : ''}">${esc(note)}</span></button>`;
+        }).join('');
+        const left = d.rooms.filter((r) => !r.at).length;
+        $('ready').textContent = left ? `${left} still to record.${d.ready ? ' The recordings are in use already.' : ' They’re used once every room with a listener is done.'}` : 'All recorded and in use. Tap a room to record it again.';
+        tick();
+      }
+      function tick() {
+        const w = d && d.walking, box = $('now');
+        box.hidden = !w;
+        if (!w) return;
+        const t = Date.now() / 1000 + skew, settling = t < w.from;
+        const html = `<div>${esc(w.room)}: ${settling ? 'get into the room' : 'wander slowly around it'}</div><div class="big">${Math.max(0, Math.ceil((settling ? w.from : w.until) - t))}</div><div>${settling ? 'starting soon' : `${w.n} readings so far`}</div><button id="stop">Stop</button>`;
+        if (box.innerHTML !== html) box.innerHTML = html;
+      }
+      $('device').onchange = () => { localStorage.setItem(KEY, $('device').value); render(); };
+      document.addEventListener('click', async (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        try {
+          if (b.id === 'stop') await api('DELETE');
+          else if (b.dataset.room) await api('POST', { room: b.dataset.room, device: $('device').value });
+          await load();
+          scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (x) {
+          fail(x);
+        }
+      });
+      load();
+      setInterval(load, 3000);
+      setInterval(tick, 500);
+    </script>
+  </body>
+</html>

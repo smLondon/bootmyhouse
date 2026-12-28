@@ -1,0 +1,25 @@
+# Zigbee2MQTT's settings. setup.sh copies this to ~/zigbee2mqtt/data/configuration.yaml
+# (once; it isn't overwritten after that) with the dongle's address filled in.
+# Zigbee2MQTT replaces the GENERATE values with the network's own keys on first start.
+homeassistant:
+  enabled: false
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://127.0.0.1:1883 # not localhost: that can mean ::1, and the broker is on 127.0.0.1 only (24 Nov: refused for an hour after a reboot)
+serial:
+  port: __DONGLE__
+  adapter: ember # Sonoff Zigbee 3.0 USB Dongle Plus V2 (ZBDongle-E)
+frontend:
+  enabled: true
+  host: 127.0.0.1 # its own web page, on the Pi only: pairing and naming are on the dashboard's admin page
+  port: 8080
+device_options:
+  retain: true # Mosquitto keeps each device's latest reading, so the dashboard has them all as soon as it connects
+advanced:
+  channel: 25 # clear of the home Wi-Fi on channels 1 and 11
+  network_key: GENERATE
+  pan_id: GENERATE
+  ext_pan_id: GENERATE
+  log_level: info
+  log_output:
+    - console # to the system journal: journalctl -u zigbee2mqtt

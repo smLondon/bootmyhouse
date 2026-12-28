@@ -1,0 +1,310 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index c2664f6..016b7f6 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -4,6 +4,7 @@ set(SOURCES "audio/audio_codec.cc"
+             "audio/audio_service.cc"
+             "audio/demuxer/ogg_demuxer.cc"
+             "notify/notify_player.cc"
++            "family_http.cc"
+             "audio/codecs/no_audio_codec.cc"
+             "audio/codecs/box_audio_codec.cc"
+             "audio/codecs/es8311_audio_codec.cc"
+@@ -1232,6 +1233,7 @@ idf_component_register(SRCS ${SOURCES}
+                         esp_driver_ppa
+                         esp_driver_tsens
+                         esp_app_format
++                        esp_http_server
+                         app_update
+                         http_parser
+                         spi_flash
+diff --git a/main/application.cc b/main/application.cc
+index 06e9904..ddd29d2 100644
+--- a/main/application.cc
++++ b/main/application.cc
+@@ -1,3 +1,4 @@
++#include "family_http.h"
+ #include "application.h"
+ #include "assets.h"
+ #include "assets/lang_config.h"
+@@ -358,8 +359,21 @@ void Application::HandleNetworkDisconnectedEvent() {
+     display->UpdateStatusBar(true);
+ }
+ 
++void Application::PlayNotification(const std::string& audio_url) {
++    Schedule([this, url = audio_url]() mutable { StartNotification(std::move(url), {}); });
++}
++
++void Application::StopPlayingNotification() {
++    Schedule([this]() {
++        if (GetDeviceState() == kDeviceStateNotifying) {
++            StopNotification();
++        }
++    });
++}
++
+ void Application::HandleActivationDoneEvent() {
+     ESP_LOGI(TAG, "Activation done");
++    FamilyHttpStart();  // the family dashboard's play/stop/volume endpoints
+ 
+     SystemInfo::PrintHeapStats();
+     SetDeviceState(kDeviceStateIdle);
+diff --git a/main/application.h b/main/application.h
+index 866c2a7..f3accce 100644
+--- a/main/application.h
++++ b/main/application.h
+@@ -91,6 +91,9 @@ public:
+     void DismissAlert();
+ 
+     void AbortSpeaking(AbortReason reason);
++    // The family dashboard (family_http.cc): play a sound from a URL while idle, or stop it.
++    void PlayNotification(const std::string& audio_url);
++    void StopPlayingNotification();
+ 
+     /**
+      * Toggle chat state (event-based, thread-safe)
+diff --git a/main/boards/waveshare/esp32-s3-audio-board/esp32-s3-audio_board.cc b/main/boards/waveshare/esp32-s3-audio-board/esp32-s3-audio_board.cc
+index e983fb4..5407a40 100644
+--- a/main/boards/waveshare/esp32-s3-audio-board/esp32-s3-audio_board.cc
++++ b/main/boards/waveshare/esp32-s3-audio-board/esp32-s3-audio_board.cc
+@@ -234,6 +234,13 @@ public:
+     virtual Camera* GetCamera() override {
+         return camera_;
+     }
++
++    // Family: the board is on USB power, so Wi-Fi never naps. When idle xiaozhi
++    // asks for the deepest power saving, and then the Pi's calls (athaan, alerts,
++    // volume) are often missed (Fajr 20 Dec 2026).
++    virtual void SetPowerSaveLevel(PowerSaveLevel level) override {
++        WifiBoard::SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
++    }
+ };
+ 
+ DECLARE_BOARD(CustomBoard);
+diff --git a/main/boards/waveshare/esp32-s3-audio-board/family.json b/main/boards/waveshare/esp32-s3-audio-board/family.json
+new file mode 100644
+index 0000000..3b11c9a
+--- /dev/null
++++ b/main/boards/waveshare/esp32-s3-audio-board/family.json
+@@ -0,0 +1,22 @@
++{
++    "manufacturer": "waveshare",
++    "type": "esp32-s3-audio-board",
++    "target": "esp32s3",
++    "builds": [
++        {
++            "name": "esp32-s3-audio-board",
++            "sdkconfig_append": [
++                "CONFIG_USE_WECHAT_MESSAGE_STYLE=y",
++                "CONFIG_CAMERA_OV2640=y",
++                "CONFIG_CAMERA_OV2640_AUTO_DETECT_DVP_INTERFACE_SENSOR=y",
++                "CONFIG_CAMERA_OV2640_DVP_YUV422_640X480_6FPS=y",
++                "CONFIG_CAMERA_OV2640_DVP_IF_FORMAT_INDEX_DEFAULT=1",
++                "CONFIG_CAMERA_OV5640=y",
++                "CONFIG_CAMERA_OV5640_AUTO_DETECT_DVP_INTERFACE_SENSOR=y",
++                "CONFIG_CAMERA_OV5640_DVP_YUV422_800X600_10FPS=y",
++                "CONFIG_CAMERA_OV5640_DVP_IF_FORMAT_INDEX_DEFAULT=0",
++                "CONFIG_OTA_URL=\"http://192.168.1.50/xiaozhi/ota/\""
++            ]
++        }
++    ]
++}
+\ No newline at end of file
+diff --git a/main/family_http.cc b/main/family_http.cc
+new file mode 100644
+index 0000000..4ac0f74
+--- /dev/null
++++ b/main/family_http.cc
+@@ -0,0 +1,179 @@
++// The family dashboard's additions: a small HTTP server on port 8080 that the dashboard (the Pi, the
++// host in CONFIG_OTA_URL) calls to play a sound while the speaker's idle: the athaan at prayer time
++// and the alerts' chimes. Firmware's own "notify" only arrives over an open conversation or MQTT,
++// and a WebSocket device has no connection while idle.
++//
++//   GET /notify?url=<url-encoded http URL of a mono Ogg Opus file>   play it (only while idle)
++//   GET /stop                                                         stop what's playing
++//   GET /volume?v=<0-100>                                             the speaker's volume
++//   GET /status                                                       {"state": ..., "volume": ...}
++//
++// Only the Pi may call it: any other address gets 403.
++
++#include "family_http.h"
++
++#include <arpa/inet.h>
++#include <esp_http_server.h>
++#include <esp_log.h>
++#include <lwip/sockets.h>
++
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++
++#include "application.h"
++#include "board.h"
++
++#define TAG "FamilyHttp"
++
++namespace {
++
++httpd_handle_t server_ = nullptr;
++std::string allowed_host_;  // the Pi's address, from CONFIG_OTA_URL
++
++std::string HostOf(const std::string& url) {
++    auto start = url.find("://");
++    start = start == std::string::npos ? 0 : start + 3;
++    auto end = url.find_first_of(":/", start);
++    return url.substr(start, end == std::string::npos ? std::string::npos : end - start);
++}
++
++bool FromPi(httpd_req_t* req) {
++    int fd = httpd_req_to_sockfd(req);
++    struct sockaddr_storage addr = {};
++    socklen_t len = sizeof(addr);
++    if (getpeername(fd, (struct sockaddr*)&addr, &len) != 0) {
++        return false;
++    }
++    char ip[INET6_ADDRSTRLEN] = {};
++    if (addr.ss_family == AF_INET) {
++        inet_ntop(AF_INET, &((struct sockaddr_in*)&addr)->sin_addr, ip, sizeof(ip));
++    } else if (addr.ss_family == AF_INET6) {
++        auto* a6 = (struct sockaddr_in6*)&addr;
++        // An IPv4 caller on a dual-stack socket: ::ffff:a.b.c.d
++        const uint8_t* b = (const uint8_t*)&a6->sin6_addr;
++        static const uint8_t mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
++        if (memcmp(b, mapped, 12) == 0) {
++            inet_ntop(AF_INET, b + 12, ip, sizeof(ip));
++        } else {
++            inet_ntop(AF_INET6, &a6->sin6_addr, ip, sizeof(ip));
++        }
++    }
++    if (allowed_host_ == ip) {
++        return true;
++    }
++    ESP_LOGW(TAG, "Refused a request from %s", ip);
++    httpd_resp_set_status(req, "403 Forbidden");
++    httpd_resp_sendstr(req, "{\"error\":\"not allowed\"}");
++    return false;
++}
++
++std::string Query(httpd_req_t* req, const char* key) {
++    size_t qlen = httpd_req_get_url_query_len(req);
++    if (qlen == 0 || qlen > 1024) {
++        return "";
++    }
++    std::string query(qlen + 1, '\0');
++    if (httpd_req_get_url_query_str(req, query.data(), query.size()) != ESP_OK) {
++        return "";
++    }
++    std::string value(qlen + 1, '\0');
++    if (httpd_query_key_value(query.c_str(), key, value.data(), value.size()) != ESP_OK) {
++        return "";
++    }
++    value.resize(strlen(value.c_str()));
++    // %xx and + decoding
++    std::string out;
++    for (size_t i = 0; i < value.size(); i++) {
++        if (value[i] == '%' && i + 2 < value.size() + 0 && isxdigit((unsigned char)value[i + 1]) &&
++            isxdigit((unsigned char)value[i + 2])) {
++            char hex[3] = {value[i + 1], value[i + 2], 0};
++            out.push_back((char)strtol(hex, nullptr, 16));
++            i += 2;
++        } else if (value[i] == '+') {
++            out.push_back(' ');
++        } else {
++            out.push_back(value[i]);
++        }
++    }
++    return out;
++}
++
++esp_err_t Reply(httpd_req_t* req, const std::string& json) {
++    httpd_resp_set_type(req, "application/json");
++    return httpd_resp_sendstr(req, json.c_str());
++}
++
++esp_err_t Notify(httpd_req_t* req) {
++    if (!FromPi(req)) return ESP_OK;
++    std::string url = Query(req, "url");
++    if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) {
++        httpd_resp_set_status(req, "400 Bad Request");
++        return Reply(req, "{\"error\":\"url\"}");
++    }
++    auto& app = Application::GetInstance();
++    bool idle = app.GetDeviceState() == kDeviceStateIdle;
++    if (idle) {
++        app.PlayNotification(url);
++    }
++    return Reply(req, idle ? "{\"ok\":true}" : "{\"ok\":false,\"busy\":true}");
++}
++
++esp_err_t Stop(httpd_req_t* req) {
++    if (!FromPi(req)) return ESP_OK;
++    Application::GetInstance().StopPlayingNotification();
++    return Reply(req, "{\"ok\":true}");
++}
++
++esp_err_t Volume(httpd_req_t* req) {
++    if (!FromPi(req)) return ESP_OK;
++    std::string v = Query(req, "v");
++    auto codec = Board::GetInstance().GetAudioCodec();
++    if (!v.empty()) {
++        int volume = atoi(v.c_str());
++        if (volume < 0) volume = 0;
++        if (volume > 100) volume = 100;
++        codec->SetOutputVolume(volume);
++    }
++    return Reply(req, "{\"volume\":" + std::to_string(codec->output_volume()) + "}");
++}
++
++esp_err_t Status(httpd_req_t* req) {
++    if (!FromPi(req)) return ESP_OK;
++    auto& app = Application::GetInstance();
++    auto codec = Board::GetInstance().GetAudioCodec();
++    return Reply(req, "{\"state\":" + std::to_string((int)app.GetDeviceState()) +
++                          ",\"idle\":" + (app.GetDeviceState() == kDeviceStateIdle ? "true" : "false") +
++                          ",\"volume\":" + std::to_string(codec->output_volume()) + "}");
++}
++
++}  // namespace
++
++void FamilyHttpStart() {
++    if (server_ != nullptr) {
++        return;
++    }
++    allowed_host_ = HostOf(CONFIG_OTA_URL);
++    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
++    config.server_port = 8080;
++    config.ctrl_port = 32769;
++    config.max_uri_handlers = 6;
++    config.stack_size = 4096;
++    config.lru_purge_enable = true;
++    if (httpd_start(&server_, &config) != ESP_OK) {
++        ESP_LOGE(TAG, "Couldn't start the HTTP server");
++        server_ = nullptr;
++        return;
++    }
++    const httpd_uri_t uris[] = {
++        {.uri = "/notify", .method = HTTP_GET, .handler = Notify, .user_ctx = nullptr},
++        {.uri = "/stop", .method = HTTP_GET, .handler = Stop, .user_ctx = nullptr},
++        {.uri = "/volume", .method = HTTP_GET, .handler = Volume, .user_ctx = nullptr},
++        {.uri = "/status", .method = HTTP_GET, .handler = Status, .user_ctx = nullptr},
++    };
++    for (const auto& uri : uris) {
++        httpd_register_uri_handler(server_, &uri);
++    }
++    ESP_LOGI(TAG, "Listening on port 8080 for %s", allowed_host_.c_str());
++}
+diff --git a/main/family_http.h b/main/family_http.h
+new file mode 100644
+index 0000000..b4c417b
+--- /dev/null
++++ b/main/family_http.h
+@@ -0,0 +1,7 @@
++#ifndef FAMILY_HTTP_H_
++#define FAMILY_HTTP_H_
++
++// The family dashboard's HTTP endpoints (family_http.cc): play, stop, volume, status.
++void FamilyHttpStart();
++
++#endif  // FAMILY_HTTP_H_

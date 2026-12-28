@@ -1,0 +1,14 @@
+[Unit]
+Description=Face finder for the family dashboard (OpenCV YuNet + SFace)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/faces
+EnvironmentFile=/etc/faces.env
+ExecStart=/opt/faces/venv/bin/uvicorn app:app --host 127.0.0.1 --port 5001 --workers 1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

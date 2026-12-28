@@ -1,0 +1,23 @@
+# Backend service. Install with:
+#   sudo cp deploy/family-dashboard.service /etc/systemd/system/
+#   sudo systemctl enable --now family-dashboard
+# Adjust User and WorkingDirectory to match your install.
+# The graceful-shutdown timeout stops restarts waiting on the screen's open
+# live-update connection.
+[Unit]
+Description=Family dashboard backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/family-dashboard
+ExecStart=/home/pi/family-dashboard/.venv/bin/uvicorn backend.app:app --host 127.0.0.1 --port 80 --timeout-graceful-shutdown 3
+Restart=always
+# Lets an ordinary user serve on port 80, so addresses need no port number
+# (some devices, such as Fire tablets, block port 8000).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

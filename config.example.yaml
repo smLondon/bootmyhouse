@@ -1,0 +1,612 @@
+# Family dashboard configuration: an example. Copy it to config.yaml and change it for your home.
+# Secrets go in .env (see .env.example) and are referenced here as ${VAR_NAME}.
+# The names, places and device ids below are made up.
+
+location:
+  name: Kentish Town
+  house: Our House # the phone page's heading
+  lat: 51.5072 # roughly: used for the weather, sunset and the police neighbourhood
+  lon: -0.1276
+  timezone: Europe/London
+
+display:
+  locale: en-GB
+  hour12: false
+  transition_ms: 800
+
+# Night mode. Times are local; windows can cross midnight.
+# The screen still wakes for the doorbell, a tap or key press, or from /admin.
+night:
+  dim: "21:30-23:00" # lower brightness
+  dim_brightness: 0.45
+  dark: "23:00-06:00" # screen off
+  wake_before_fajr: 20 # minutes before Fajr until 30 min after its jamaat; 0 = stay dark
+  wake_on_touch: 120 # seconds
+
+# Fallback when Gemini isn't available: Ollama on the Oracle Cloud server, over
+# Tailscale (backend/core/ollama.py). Slow (minutes), text only, so only the
+# Today panel, the email summary and the heating review use it, in the
+# background. No OLLAMA_URL in .env = no fallback.
+ollama:
+  url: ${OLLAMA_URL} # http://<server's Tailscale address>:11434
+  model: qwen3:4b-instruct-2507-q4_K_M
+  # think: false  # needed for qwen3:1.7b-q8_0
+
+# Screens shown in order. `screen` must match an id in frontend/src/screens/index.ts.
+# Optional per entry:
+#   seconds: how long to show it (default 20)
+#   hours:   only show within this local time window, e.g. "07:00-22:00"
+#   title:   label in the footer (defaults to the screen's own title)
+#   on_tap:  true: left out of the rotation, shown only when its name in the footer is tapped
+#   options: passed to the screen component
+# Screens whose data source has never loaded (e.g. a missing API key) are skipped.
+rotation:
+  - screen: calendar
+    seconds: 25
+  - screen: today # today at a glance: events, things to remember, clashes (Gemini)
+    seconds: 30
+  # family (everyone's week) and inbox (email to-dos) still feed the today screen
+  # and can be added back here.
+  - screen: travel # Tube, trains from the local station, drive times to calendar places
+    seconds: 25
+  - screen: shopping # LystBot shopping list
+    seconds: 15
+  - screen: prayer
+    seconds: 20
+  - screen: birthdays # countdown to the next family birthday (dates go on the admin page)
+    seconds: 15
+  - screen: weather
+    seconds: 20
+  - screen: home # Hive heating + Ring doorbell
+    seconds: 20
+  - screen: house # the house in 3D: lights, movement, TV, temperatures, doorbell, room by room
+    seconds: 20
+  - screen: music # the month on Spotify: top tracks and podcasts, and each person's most played
+    seconds: 20
+  - screen: news # the BBC's news and sport, side by side
+    title: News & Sport
+    seconds: 30
+    options: { feeds: [news, sport] }
+  - screen: football
+    seconds: 25
+  - screen: photos
+    seconds: 30
+    options: { per_photo: 10 } # several photos per visit
+  - screen: worldclock
+    on_tap: true # not in the rotation: shown when "World clock" in the footer is tapped
+    seconds: 15
+    options:
+      cities:
+        - { name: London, tz: Europe/London }
+        - { name: Makkah, tz: Asia/Riyadh }
+        - { name: Dubai, tz: Asia/Dubai }
+        - { name: New York, tz: America/New_York }
+        - { name: Sydney, tz: Australia/Sydney }
+
+# The kids' room display (backend/core/kidsroom.py, devices/kidsroom). Only names is needed; the rest are the defaults.
+kidsroom:
+  names: [Layla, Noor]
+  # sleep: "19:30"
+  # wake: "07:00"
+  # quiet_minutes: 15     # the amber "nearly time" ring before wake
+  # wind_down_minutes: 30 # purple "bedtime soon"
+  # morning_minutes: 60   # the green "OK to wake" sun
+
+# The phone page's stats: rooms since renamed, so their old logbook entries count under the new name.
+stats:
+  renamed: {} # e.g. { Spare Room: Office }
+
+# Backend data providers. Listing one here enables it; set `enabled: false` to pause it.
+# Demo mode, for filming the screens for social media (backend/core/demo.py; Claude switches it
+# on and off, and sends the simulated goals and lines). While it's on, these names and places are
+# swapped on every screen, and the calendar, birthdays, to-dos, shopping and so on are made up.
+demo:
+  names: # the family's real names (and the surname) -> stand-ins
+    Adam: Tom
+    Sara: Kate
+    Zara: Ella
+    Rayan: Sam
+    Layla: Mia
+    Noor: Ivy
+    Hart: Green
+  places: # local places -> made-up ones (longer names win over the shorter ones in them)
+    Kentish Town: Oakfield
+    Camden: Ashby
+    Our House: Elm House
+  postcodes: [NW5]  # taken out wherever they're on their own; full postcodes always are
+
+providers:
+  calendar:
+    days: 5
+    # URLs live in .env. `hide_titles: true` shows events as "Busy".
+    # Colours are a colour-blind-safe set; events also show the calendar name.
+    calendars:
+      - { name: Family, url: "${CAL_FAMILY_URL}", color: "#3987e5" }
+      - { name: Personal, url: "${CAL_PERSONAL_URL}", color: "#199e70" }
+      - { name: Rugby, url: "${CAL_RUGBY_URL}", color: "#d95926" }
+    # lookahead_days: 7  # fetched ahead for the family screen (the calendar screen shows `days`)
+
+  family:
+    # Photos and notes ("things to do this week") are added on the admin page.
+    # Calendar events go on someone's card when the title mentions their name
+    # or role, or a `match:` word. `calendars: [Rugby]` gives them a whole calendar.
+    days: 7
+    members:
+      - { name: Adam, role: Dad, calendars: [Personal] }
+      - { name: Sara, role: Mama, match: [Mum, Mummy] }
+      - { name: Zara }
+      - { name: Rayan, calendars: [Rugby] }
+      - { name: Layla }
+      - { name: Noor }
+
+  travel:
+    # Tube + rail line status and road news come from TfL (no key needed).
+    station:
+      name: Kentish Town
+      crs: KTN # National Rail station code
+      lines: [thameslink] # TfL line ids for the status chips
+      operators: [] # e.g. [Thameslink] to show only those trains; empty = all
+      api_key: ${RAIL_DATA_API_KEY} # live departures (Rail Data Marketplace, free)
+      max_departures: 5
+    maps_api_key: ${GOOGLE_MAPS_API_KEY} # drive times with traffic (Google Routes API)
+    hours_ahead: 24 # calendar events with an address, this far ahead
+    buffer_minutes: 10 # "leave by" includes this much spare time
+    max_route_calls_per_day: 150 # safety cap; Google's free tier is 5,000 a month
+    road_news_km: 0.5 # disruptions this close to a route count as "on the way"
+    home_news_km: 3 # ...and these close to home are always shown
+    # The next buses at the local stops, on the Travel screen (TfL stop ids: the stop's letter,
+    # name and direction come from TfL; find a stop's id on tfl.gov.uk or in the TfL API).
+    bus_stops: [] # e.g. ["490000000A", "490000000B"]
+
+  inbox:
+    # Gemini reads recent Gmail and lists household to-dos. Needs GEMINI_API_KEY
+    # in .env and the Gmail permission (re-run backend.tools.google_auth).
+    api_key: ${GEMINI_API_KEY}
+    model: gemini-2.5-flash-lite # cheapest; gemini-3.5-flash-lite is newer and a little smarter
+    owner: our family # how the prompt refers to you
+    max_items: 6 # the today screen uses these; up to 6 if the inbox screen is shown
+    min_minutes: 60 # call Gemini at most this often (only when new mail has arrived)
+    # query: "newer_than:7d -in:sent -category:promotions -category:social"  # Gmail search
+    # instructions: |
+    #   Our son's school is ... Treat anything from it as important.
+
+  hive:
+    # One-off sign-in:  .venv/bin/python -m backend.tools.hive_auth
+    # zones: [Heating]  # optional: which zones to show, in order (names as in the Hive app)
+    hot_water: false # the hot water status on the Home screen
+    # show_offline: true  # also show thermostats that are offline
+
+  triage:
+    # House health: keeps the health log (data/energy/health.jsonl) and once a day
+    # looks over the week's logs for devices going wrong slowly. Code finds the
+    # patterns; Ollama (the ollama: section, never Gemini) writes the
+    # recommendations, shown on /admin under House health.
+    at: "04:00"
+    days: 7
+
+  stream:
+    # The DOS dashboard (/dos, for the office TV: DOS / Normal on the phone pages):
+    # what's new in the house and the other providers, as a stream of messages.
+    people: [Adam, Sara] # whose comings and goings go in
+    bins: # a reminder on bin night
+      day: monday
+      at: "19:00"
+      text: Bins out tonight (collected tomorrow morning).
+    # Ramadan's dates are worked out (and can be a day out from the moon sighting): once the
+    # start is announced, set it here, e.g. ramadan: {start: 2027-02-08, eid: 2027-03-10}
+    ramadan: {}
+
+  incidents:
+    # For the DOS dashboard: London Fire Brigade incidents in these boroughs (live and when over),
+    # and Met Police news naming a nearby place (the Met has no live incident feed)
+    boroughs: [Camden, Islington]
+    places: [Camden, Kentish Town, Gospel Oak, Tufnell Park, NW5]
+
+  air: {} # London's air quality forecast from the TfL API, for the DOS dashboard
+
+  police:
+    # The local police neighbourhood (data.police.uk), for the DOS dashboard: monthly crimes
+    # within its boundary, its team's events and priorities. Found once from the home's
+    # position rounded to about 1 km; only the code is sent, never a point.
+    force: metropolitan
+    neighbourhoods: [] # its codes (e.g. E05000000), found from data.police.uk's /locate-neighbourhood
+
+  scores:
+    # Football and cricket for the DOS dashboard, from ESPN's public feeds (no key).
+    leagues: [eng.1, uefa.champions] # all their matches
+    team_cups: [eng.fa, eng.league_cup] # only the team's matches
+    team: Arsenal
+    cricket: [England] # men's internationals (ESPN's names)
+
+  stories:
+    # The story of the day (the Logbook's second tab): the morning, afternoon and
+    # evening told in a few sentences by Ollama (the ollama: section, never Gemini),
+    # from the logbook. Written as each part goes and once more when it's over.
+    every: 60 # minutes: how often the part in progress is written again
+    keep_days: 30 # how far back the earlier days can be looked at
+
+  today:
+    # Combines calendar, email to-dos (inbox), drive times (travel) and family
+    # notes. Code works out times and clashes; Gemini summarises.
+    api_key: ${GEMINI_API_KEY} # without it, the facts are listed plainly
+    model: gemini-2.5-flash-lite
+    evening: "18:00" # from then, once nothing else starts today, plan tomorrow
+    min_minutes: 15 # call Gemini at most this often (only when something changed)
+    # instructions: |
+    #   Rayan's school is Oakfield School. Mama drives on weekdays.
+
+  presence:
+    # Who's home, from the family's phones being on the home Wi-Fi. Say whose
+    # each phone is on the admin page (Heating assistant > Phones).
+    away_minutes: 15 # a phone missing this long counts as gone out
+    subnet: 192.168.1.0/24 # the home network; off it (e.g. on the router's separate 5 GHz network), who's home isn't known
+
+  heating:
+    # Heating assistant: turns the Hive thermostat down while everyone's out
+    # and warms the house up for whoever's usually back first (details in
+    # backend/providers/heating.py). Starts in "watch only"; switch it to
+    # Automatic, and accept Gemini's suggestions, on the admin page.
+    api_key: ${GEMINI_API_KEY} # for the evening review of the logs
+    model: gemini-3.8-flash
+    # zone: Thermostat 4  # which thermostat; default: the first online one
+    # setback: 16  # °C while everyone's out (15-20)
+    # quiet: ["22:00", "06:30"]  # never turns down in these hours
+
+  ble:
+    # Which room everyone's in, from Bluetooth (details in backend/providers/ble.py). Every
+    # ESP32 listens: the bedside display, the girls' room display (never shows it), the office
+    # panel, and plain listeners (devices/listener). Display only: nothing switches because of it.
+    # Each phone runs Beacon Simulator: an iBeacon with this UUID, major 1, its person's minor.
+    uuid: 00000000-1111-4222-8333-444444444444 # make your own (uuidgen)
+    people: { adam: 1, sara: 2 }
+    things: # followed by the name they broadcast (part of it), when they broadcast at all
+      Coros watch: { name: COROS, person: adam }
+      Soundcore P30i: { name: P30i }
+      Soundcore P20i: { name: P20i }
+    receivers: # the displays' rooms are known; add each listener (its name is on GET /api/ble)
+      pi: { room: Office } # the Pi itself: in the office's corner by the bathroom
+      # office-panel: on the desk, under the TV
+      # bedside: by the left bedside lamp
+      # kidsroom: on the left as you go into the girls' room
+      listener-a1b2c3: { room: Living Room }
+      listener-d4e5f6: { room: Dining Room }
+      # listener-0a1b2c: { room: Kitchen }
+      # For working out spots between rooms: floor (0 down, 1 up) and where on a plan, in metres:
+      # office-panel: { floor: 1, at: [2.5, 3.0] }
+    # Rooms without a listener: told apart by recording every room once, on the phone at /phone/rooms
+    spots: [Kitchen, Hall, Landing, Bathroom]
+    # rooms: { Landing: { floor: 1, box: [3, 0, 5, 6] } }  # spots without a listener (x1, y1, x2, y2)
+
+  room_hold:
+    # Keep a room with a Zigbee temperature sensor (the Dining Room, the Girl's Room) at a
+    # temperature, from the phone pages, with the Hall's Hive thermostat as the switch
+    # (details in backend/providers/room_hold.py). The heating assistant waits meanwhile.
+    # margin: 1  # °C above or below the Hall's own temperature to set the Hive to
+    # max_target: 25  # the most it ever sets the Hive to (min_target: 12, the least)
+
+  security:
+    # Away mode: arm the house from the NFC tag at the front door; phone alerts
+    # and an Echo alarm on movement (details in backend/providers/security.py).
+    url: http://192.168.1.50 # the address the tag opens: the Pi on the home Wi-Fi
+    ntfy_topic: ${NTFY_TOPIC} # phone alerts: the ntfy app subscribed to this topic (in the Pi's .env)
+    token: ${VOICEMONKEY_TOKEN}
+    alarm_on: all # every Echo set up as a speaker in Voice Monkey (up to 10), or a list of their ids
+    alarm_lights: [{ tapo: Desk Strip Light }] # on (and red) while the alarm sounds, back as they were when disarmed; lamps as under lights:
+    # alarm_triggers: {blink: all, zigbee: all}  # or lists of camera / motion sensor names
+    # Night mode: armed with upstairs ignored. These sensors and cameras are upstairs (the
+    # desk's presence sensor never sets off the alarm anyway; add upstairs motion sensors here).
+    upstairs: [Desk presence, Bed sensor]
+    # night_auto: "00:30"  # night mode by itself from then, once downstairs is quiet (null: never)
+    # night_quiet_minutes: 10  # ...for this long, with the downstairs TV off
+    # night_until: "06:00"  # night mode ends
+    # siren_minutes: 10  # away mode: the siren, the Echos, the TVs and the screens' warning this long
+    # exit_delay: 120  # seconds to leave after scanning the tag
+    # entry_delay: 60  # seconds from movement to the alarm, to disarm on the way in
+    # Nobody about: a nudge to the phones to arm, once no sensor has seen movement for this long
+    # (and no presence sensor sees anyone); it opens phone_url (Tailscale, so it works out)
+    phone_url: https://your-pi.your-tailnet.ts.net/phone
+    # arm_hint_minutes: 45  # null: never
+    # arm_hint_hours: ["09:00", "22:00"]  # only between these; quiet counts from the first
+
+  blink:
+    # One-off sign-in, on the Pi:  .venv/bin/python -m backend.tools.blink_auth
+    # Arms the cameras at night (and in away mode); announces movement while
+    # armed on the Echo. Automatic arming and announcements can be switched
+    # off on the admin page (details in backend/providers/blink.py).
+    token: ${VOICEMONKEY_TOKEN} # Voice Monkey, as for the briefing (Pi's .env only)
+    announce_on: [bedroom-echo] # Voice Monkey speaker IDs; add more Echos here
+    night: ["00:00", "06:00"] # armed every night between these times
+    # systems: [Home]  # which Blink systems to arm (names as in the Blink app); default: all
+    # ignore: [Kitchen]  # cameras whose movement isn't announced
+    # message: "Movement on the {camera} camera."
+    # alert_minutes: 3  # at most one announcement per camera this often
+    # max_alerts_per_day: 20
+
+  alerts: {} # banners on the Today and House screens when something needs attention (backend/providers/alerts.py)
+  rain:
+    # A Zigbee raindrop sensor outside (added 8 Dec 2026): rain spells in the logbook; and March to
+    # September, "Washing out" on the phone and a warning to bring it in when it rains or rain's due
+    # within the hour, and a word after each wash on whether to hang it out (backend/providers/rain.py)
+    sensor: Rain sensor
+    months: [3, 9]
+    rain_pop: 50 # % chance of rain in an hour that counts
+    soon_minutes: 60
+  playstation: {} # the PS5 on, in rest mode or off (it answers on the home network), for the House screen
+  history: {} # the last day of temperatures, humidity and power, for the phone page's trend lines
+
+  spotify:
+    # What's playing on Spotify and on which device (an Echo, a phone, a speaker); the House
+    # screen shows it in the device's room. Accounts are connected on the admin page (setup
+    # steps in backend/providers/spotify.py). Devices by their name in Spotify, which the
+    # admin page lists, to rooms by their names on the House screen:
+    rooms:
+      Kitchen Echo: Kitchen
+      Living Room Echo: Living Room
+      Dining Room Echo: Dining Room
+      Bedroom Echo: Master Bedroom
+      Office Echo: Office
+      PS5: Office
+    # Whose each device is, for the Music screen's "most listened to" (by its name in Spotify).
+    # The house's Echos (under rooms:) are nobody's in particular.
+    listeners:
+      # A device's name, or (for two phones with the same name) Spotify's ID for it: the Pi's
+      # log of plays (data/energy/spotify_plays.jsonl) has each play's device_id.
+      Adam: [Pixel 9, 0a1b2c] # 0a1b2c…: the work iPhone
+      Rayan: [Pixel 6]
+      Zara: [3d4e5f] # her iPhone (3d4e5f…; Spotify calls it "iPhone" too)
+      Grandparents: [Grandma's Kitchen, Grandma's Living Room]
+    people: [Adam, Zara, Rayan] # the Music screen's cards
+
+  lights:
+    # Lamps that come on with movement when it's dim, and go off after
+    # off_minutes without movement (details in backend/providers/lights.py).
+    # While the house is armed (away mode), lamps on and off at random from sunset to sunrise.
+    # away_lamps: false  # to stop it
+    # sensor: the motion sensor's name on the admin page (Zigbee devices).
+    # lamps: {kasa: <name in the Kasa app>}, {tapo: <name in the Tapo app>},
+    # {tuya: <name in the Smart Life app>}, {sonoff: <name in the eWeLink app>}
+    # or {zigbee: <plug's name>}.
+    # A presence sensor (mmWave) works too: dim_below: <lux> (default 30) if it reports lux,
+    # otherwise dim from dusk_minutes (default 30) before sunset until sunrise.
+    # A lamp with motion: false is on the phone page but left alone by the sensor.
+    # No sensor: just a switch on the phone page.
+    rooms:
+      - { name: Living Room, sensor: Living Room motion, lamps: [{ kasa: Living Room Lamp }], off_minutes: 10 } # Kasa HS100
+      - name: Office
+        sensor: Desk presence # HOBEIAN presence sensor at the desk (box says ZG-204ZP; Zigbee2MQTT: ZG-204ZK, no light sensor)
+        # Tapo L900-5 strip (left to the phone and Alexa) and a Smart Life plug
+        lamps: [{ tapo: Desk Strip Light, motion: false }, { tuya: Desk Lamp }]
+        off_minutes: 5
+        dusk_minutes: 30 # it has no light sensor: dim from 30 min before sunset until sunrise
+        # The TV (added 8 Dec 2026): on with the dashboard when someone's at the desk between 07:00 and
+        # 21:00 (not while the house is armed), by the IR blaster's power button; its Chromecast, on the
+        # TV's USB port, says whether it's on. Off after 10 min with no one there, if it put it on.
+        # input: the Chromecast is on HDMI 2: AV, then 5 (the PlayStation is HDMI 1: AV, then 4).
+        # awake: volume up, then down, every 45 minutes it's on (was hourly; 22 Dec 2026), or the TV asks whether to stay on.
+        tv: { kind: chromecast, name: Office TV, ir: Office IR, input: [av, "5"], input_wait: 20, awake: [volume_up, volume_down], awake_minutes: 45, from: "07:00", until: "21:00", off_minutes: 10 }
+      - { name: Kitchen, sensor: Kitchen motion, lamps: [{ sonoff: Kitchen Lamp }], off_minutes: 10 } # SONOFF S60TPG
+      - name: Dining Room
+        sensor: Dining Room motion
+        # SONOFF S60TPG and a Smart Life plug (as the Office's Desk Lamp), added 28 Nov
+        lamps: [{ sonoff: Dining Room Lamp }, { tuya: Standing Lamp }]
+        off_minutes: 10
+        # Movement in the morning could switch the LG TV on (if it's off) with the dashboard, and
+        # off after off_minutes without movement. Switched off at the family's request (6 Dec 2026);
+        # to bring it back: tv: { from: "06:00", until: "10:00", off_minutes: 10 }
+        # (name: part of the TV's name, if there's more than one LG.)
+        tv: false
+      - name: Master Bedroom
+        sensor: Bed sensor # Tuya bed strap (TS0601_bed_presence_sensor, _TZE200_seq9cm6u)
+        # under the sheet across the middle of the bed at chest height (it feels both sides there, not from one side), sensitivity high
+        lamps: [{ sonoff: Bedside Lamp Left }, { sonoff: Bedside Lamp Right }] # SONOFF S60TPGs
+        # Zigbee buttons, one each side (their names on the admin page): a press for that side's lamp, a double press for both
+        buttons: { Bedside button left: Bedside Lamp Left, Bedside button right: Bedside Lamp Right }
+        # long_press: goodnight  # holding either: every lamp off, the TV off, night mode on. Off since 8 Dec 2026, at the
+        # family's request: holding a button about 5 s also unpairs it (it left the network on 28 Nov and 7 Dec after long presses)
+        dark_from: sun # its control box reports lux too; go by the sun instead
+        dusk_minutes: 30 # lamps on when lying down from 30 min before sunset until sunrise
+        on_minutes: 30 # off after 30 min (reading in bed), or 5 min after the bed's empty, or by hand
+        off_minutes: 5
+        again_minutes: 60 # only on if nobody's lain there 5 min or more (stay_minutes) in the last hour: not when getting back in during the night
+        quiet_hours: ["23:00", "07:00"] # lying on the bed doesn't switch the lamps on overnight (the buttons and the phone still do)
+
+  zigbee:
+    # Room sensors and smart plugs through Zigbee2MQTT (setup, once, on the Pi:
+    # bash deploy/zigbee/setup.sh). Pair and name devices on the admin page.
+    # sensors, by name, in order on the Home screen; or {sensor, name, damp, dry, heating} (zigbee.py)
+    rooms:
+      - Dining Room
+      - "Girl's Room"
+      # Added 7 Dec 2026. A warning to open the window at 75% humidity, until it's under 65% (a shower
+      # takes it to 90%+; mould grows if it stays over 70%). heating: false: a shower warms the room,
+      # so the boiler check leaves it out.
+      - { sensor: Bathroom Sensor, name: Bathroom, damp: 75, dry: 65, heating: false }
+      # The Office's IR blaster has a thermometer too (8 Dec 2026). heating: false: it's by the TV, whose
+      # warmth could look like the radiators working, so the boiler check leaves it out.
+      - { sensor: Office IR, name: Office, heating: false }
+    appliances:
+      # salt_every and rinse_aid_every: 60, not 25 and 40 (16 Dec 2026): 39 cycles after a top-up the machine's own lights weren't on yet
+      - { name: Dishwasher, plug: Dishwasher, supplies: true, salt_every: 60, rinse_aid_every: 60 } # plug: the plug's name on the admin page
+      # a vibration sensor stuck on it, by its name on the admin page; end_minutes: 60 because a wash
+      # can go 40 min without a shake it feels (19 Nov: 31 min; 20 Nov: 10:02 to 10:43), and
+      # lead_minutes: 60 because its gentle start may give only a shake or two (20 Nov: 08:47, then 09:29)
+      - { name: Washing machine, vibration: Washing machine sensor, end_minutes: 60, lead_minutes: 60 }
+      # vibration options: start_minutes 3 (shaking on and off this long), burst_gap_minutes 5, end_minutes 15 (still this long: finished),
+      # lead_minutes 0 (date a cycle from the earliest shake this long before its burst)
+      # options: start_watts 8, start_minutes 2, end_watts 5, end_minutes 15, finished_hours 3;
+      # with supplies (tablets, salt, rinse aid, set on the admin page): low_tablets 5, salt_every 25, rinse_aid_every 40
+    # Say "The dishwasher has finished" on these Echos (Voice Monkey), except in the quiet hours:
+    token: ${VOICEMONKEY_TOKEN} # Pi's .env only
+    announce_on: [bedroom-echo]
+    # quiet: ["22:00", "07:00"]
+
+  sheets:
+    # A Google Sheet ("Family dashboard log") of temperatures every 5 minutes with
+    # the heating on/off, comings and goings, and dishwasher cycles. Needs the
+    # Google Sheets API on and the sign-in re-run (README: Google Sheets log).
+    # flush_minutes: 15  # rows are sent in a batch this often
+    # title: Family dashboard log
+
+  welcome:
+    # "Welcome home, Adam" on an Echo when one of them's been out a while and comes back
+    # (details in backend/providers/welcome.py). Never when others may be asleep: the girls'
+    # sleep hours (19:30 to 07:00, kidsroom: above), night mode, or someone on the master bed.
+    token: ${VOICEMONKEY_TOKEN} # Pi's .env only
+    announce_on: [living-room-echo] # Voice Monkey speaker IDs
+    people: [adam, sara]
+    # min_out_minutes: 45  # out at least this long (phones drop off the Wi-Fi for shorter)
+    # quiet: ["19:30", "07:00"]  # instead of the girls' sleep hours
+    # daily: 6  # at most
+    # Then what they missed (dishwasher, washing machine, doorbell), and the temperature if it's cold:
+    # cold_outside: 5  # °C or less
+    # cold_inside: 17
+
+  speaker:
+    # The office speaker (ESP32-S3 audio board, devices/speaker/): "Hi ESP" and a question about
+    # the dashboard, answered by Gemini; the athaan at each prayer's start; the alerts' sounds
+    # (details in backend/providers/speaker.py).
+    token: ${SPEAKER_TOKEN} # Pi's .env only: the board's key, handed to it when it starts
+    api_key: ${GEMINI_API_KEY}
+    devices: { "aa:bb:cc:dd:ee:01": { name: Office speaker, room: Office } } # the board's MAC address
+    athaan:
+      fajr: fajr_athan.mp3 # in data/speaker/ on the Pi
+      other: Abdul-Basit.mp3
+      fajr_gain_db: -18 # Fajr very quiet
+    url: http://192.168.1.50 # the Pi's address, handed to the board
+    tts: piper # a British voice, no Gemini limit (gemini: Gemini's American voices)
+    # Made by Piper's web server on our own server, over Tailscale (frees the Pi's memory); if it
+    # can't be reached, Gemini's voice says it. No PIPER_URL in .env = made on the Pi itself, the
+    # voice in data/speaker/piper/ (.onnx and .onnx.json).
+    piper_url: ${PIPER_URL} # http://<server's Tailscale address>:5000
+    piper_voice: en_GB-southern_english_female-medium
+    # It switches the lamps, the heating and the TVs when asked. The Office TV (by its IR blaster) is
+    # found by itself; the LG is named here: {what it's called: part of the TV's name}.
+    tvs: { Dining Room TV: LG }
+    # voice: Kore  # for tts: gemini
+    # quiet: ["20:30", "07:00"]  # alerts: only the critical ones and the doorbell (the athaan always)
+
+  briefing:
+    # The Today screen read out on an Echo every morning, via Voice Monkey
+    # (voicemonkey.io; setup steps in backend/providers/briefing.py).
+    token: ${VOICEMONKEY_TOKEN} # put this in the Pi's .env only, or two machines will both speak
+    device: bedroom-echo # the Voice Monkey speaker's device ID (Bedroom Echo)
+    time: "07:30"
+    weekend_time: "08:30" # Saturday and Sunday
+    # days: [mon, tue, wed, thu, fri]  # default: every day
+    # voice: Amy  # an Amazon Polly voice; default: the one set in Voice Monkey
+    # sign_off: Have a lovely day!
+
+  tv:
+    # "Show dashboard" on the admin page opens the dashboard in an LG TV's web
+    # browser. LG TVs on the home network are found by themselves; the first
+    # time, press OK on the TV's remote to allow it.
+    # The TV is reached by its MAC address, so a new IP address from the router doesn't matter.
+    macs: [aa:bb:cc:dd:ee:02] # the LG TV's MAC address
+    # hosts: [192.168.1.60]  # TVs that aren't found by themselves, by IP address
+    # url: http://192.168.1.50  # what the TV opens; default: this machine's address
+    # The athaan (22 Dec 2026): 90 s before each prayer the speaker plays it for, the LG TV is
+    # switched on with the dashboard (not for Fajr), or the dashboard's opened over its home
+    # screen; in an app it gets a pop-up instead. Put back as it was afterwards. backend/providers/tv.py.
+    # athaan_tv: false        # to stop it
+    # athaan_lead_s: 90       # how long before the prayer
+    # athaan_no_wake: [fajr]  # prayers it isn't switched on for
+    # The Office TV (a room's `tv:` under lights) is made ready at the same moment; `athaan: false` there stops it.
+
+  birthdays:
+    # Dates of birth are entered per person on the admin page. Calendar events
+    # with "birthday" in the title, up to 90 days ahead, show as parties.
+
+  shopping:
+    # LystBot app > Settings > AI Agents > API key, in .env as LYSTBOT_API_KEY.
+    api_key: ${LYSTBOT_API_KEY}
+    # lists: [Groceries]  # which lists, by title; default: every shopping list
+
+  octopus:
+    api_key: ${OCTOPUS_API_KEY}
+    account: ${OCTOPUS_ACCOUNT}
+    # gas_unit: kWh  # if your gas meter (SMETS1) reports kWh rather than m³
+    # payment: non_direct_debit  # prices differ if you don't pay by direct debit
+
+  ring:
+    # One-off sign-in:  .venv/bin/python -m backend.tools.ring_auth
+    # A press takes over the screen; test with:  curl -X POST localhost:8000/api/ring/test
+    alert_on: [ding] # add `motion` to alert on movement too
+    alert_seconds: 45
+    device: Front Door # the only doorbell shown and alerted on (name as in the Ring app)
+    drive: # which car's on the drive: Gemini looks at each new picture once (a fraction of a penny each)
+      api_key: ${GEMINI_API_KEY}
+      model: gemini-3.5-flash-lite # 30 of 30 right on the saved pictures, day and night
+      cars: # the family's cars as Gemini should know them; big: drawn as an SUV on /home
+        - id: suv # the id Gemini answers with
+          name: SUV # as the phone pages and logbook say it
+          looks: a black SUV, a large car
+          night: very dark # how it looks in the infrared night picture
+          big: true
+          colour: "#1b1d21"
+        - id: hatchback
+          name: Hatchback
+          looks: a light blue small hatchback
+          night: light grey
+          colour: "#8fbbe0"
+
+  bike:
+    # The Fiido D3 Pro e-bike over Bluetooth (the Pi reads it directly, as the Fiido app does):
+    # battery and distance, rides in the logbook, a reminder to charge it
+    name: Fiido_D3Pro # its Bluetooth name
+    label: Bike
+    low: 20 # battery % that says "charge it"
+    read_minutes: 30 # connect at most this often while it's home (the app can connect between)
+
+  photos:
+    # Photos you choose with the Google Photos Picker (open /admin) are
+    # downloaded to data/photos/. You can also copy your own JPEGs in there.
+    shuffle: true
+
+  weather:
+    temperature_unit: celsius # or fahrenheit
+    wind_unit: mph # kmh | ms | mph | kn
+
+  prayer:
+    # The local mosque's timetable, read from its website. backend/providers/prayer.py reads the
+    # "mymosque" monthly table and a "Jumuʿah this Friday ..." line: another site needs its own parser.
+    label: Our Mosque
+    month_page: https://mosque.example.org/monthly-prayer-times/ # asked for with ?mymosque_month=N
+    friday_page: https://mosque.example.org/prayer-timetables/
+    cache_name: timetable # data/prayer/timetable-YYYY-MM.json
+    asr: mithl1 # which Asr start time to show as primary: mithl1 | hanafi
+
+  news:
+    max_items: 8
+    feeds:
+      news: { title: BBC News, url: "https://feeds.bbci.co.uk/news/rss.xml" }
+      sport: { title: BBC Sport, url: "https://feeds.bbci.co.uk/sport/rss.xml" }
+    # Hide stories containing any of these words (case-insensitive).
+    exclude: []
+
+  football:
+    token: ${FOOTBALL_DATA_TOKEN}
+    competitions: [PL, CL]
+    table: PL
+    favourite_teams: [] # e.g. [Arsenal, Tottenham] (short names, as shown on screen)
+
+  # Arsenal's goals as they go in: a "GOAL!" card on the wall screens, the iPad and the girls' room
+  # display, and a fanfare and who scored on the office speaker (plus the full-time result).
+  # From ESPN's public scores feed (near live, every competition; no key). backend/providers/goals.py
+  # The kids' flight radar (devices/flightradar/): the planes near home, from adsb.lol (asked
+  # about all of London, so it never learns our street) and hexdb.io for routes. Fetched only
+  # while the radar is on. backend/providers/flights.py.
+  # Paused 22 Dec 2026 (the CYD is being used for something else): uncomment to bring it back.
+  # flights:
+  #   range_km: 40
+
+  # Who's been at the door: the faces in each Ring motion and ring, found by our own server
+  # (deploy/faces/, OpenCV over Tailscale; not Gemini) and named from the phone page's tagging.
+  # backend/providers/faces.py. FACES_URL and FACES_KEY only in the Pi's .env.
+  faces:
+    url: ${FACES_URL}
+    key: ${FACES_KEY}
+    keep_days: 30
+
+  goals:
+    team: Arsenal
+    team_id: "359" # ESPN's id for the team

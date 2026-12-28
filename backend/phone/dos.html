@@ -1,0 +1,526 @@
+<!doctype html>
+<!--
+  The DOS dashboard (for the office TV): the house's messages as a stream at a prompt.
+  Each new one is typed out at C:\HOUSE> letter by letter, then "enter" moves it up.
+  Data: GET /api/stream?since=<id> (core/stream.py). Font: IBM VGA 8x16 from VileR's Oldschool PC
+  Font Pack (int10h.org, CC BY-SA 4.0).
+-->
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HOUSE-DOS</title>
+    <style>
+      @font-face {
+        font-family: 'IBM VGA';
+        src: url('/dos/font.ttf') format('truetype');
+      }
+      :root {
+        --ink: #24ff55;
+        --dim: #00a83a;
+        --bright: #c8ffd2;
+        --warn: #ffb000;
+        --alert: #ff4030;
+        --bg: #000;
+        --size: 24px;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        overflow: hidden;
+        cursor: none;
+      }
+      body {
+        font: var(--size) / 1 'IBM VGA', monospace;
+        -webkit-font-smoothing: none;
+        font-smooth: never;
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(36, 255, 85, 0.45);
+        display: flex;
+        flex-direction: column;
+        transition: opacity 2s;
+      }
+      body.night {
+        opacity: 0.45;
+      }
+      #bar {
+        flex: none;
+        display: flex;
+        white-space: pre;
+        background: var(--ink);
+        color: #000;
+        text-shadow: none;
+      }
+      #bar.alarm {
+        background: var(--alert);
+        animation: flash 1s steps(1) infinite;
+      }
+      @keyframes flash {
+        50% {
+          background: #000;
+          color: var(--alert);
+        }
+      }
+      #bar .grow {
+        flex: 1;
+      }
+      #screen {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        overflow: hidden;
+        padding: 0 0.5ch;
+      }
+      .line {
+        white-space: pre-wrap;
+        padding-left: 15ch; /* "HH:MM KIND     " */
+        text-indent: -15ch;
+        word-break: break-word;
+      }
+      .line .t {
+        color: var(--dim);
+      }
+      .line .k {
+        color: var(--dim);
+      }
+      .good {
+        color: var(--bright);
+      }
+      .warn {
+        color: var(--warn);
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(255, 176, 0, 0.45);
+      }
+      .alert {
+        color: var(--alert);
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(255, 64, 48, 0.5);
+      }
+      .date {
+        color: var(--bright);
+        text-indent: 0;
+        padding-left: 0;
+        margin-top: 0.5em;
+      }
+      #prompt {
+        white-space: pre-wrap;
+        word-break: break-word;
+        padding-bottom: 0.25em;
+      }
+      #cursor {
+        display: inline-block;
+        width: 1ch;
+        height: 0.9em;
+        vertical-align: -0.05em;
+        background: var(--ink);
+        animation: blink 1.06s steps(1) infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+      /* Never wider than the screen (a phone): the bar cuts off at the right, lines wrap */
+      #bar,
+      #screen,
+      .line,
+      #prompt {
+        min-width: 0;
+        max-width: 100%;
+      }
+      #bar {
+        overflow: hidden;
+      }
+      /* A phone (under about 70 columns): no hanging indent, and the date's left out of the bar */
+      @media (max-width: 700px) {
+        .line {
+          padding-left: 0;
+          text-indent: 0;
+        }
+        #bar-mid {
+          visibility: hidden;
+        }
+      }
+      #offline {
+        color: var(--warn);
+      }
+      /* ASCII art under a few rare lines (goals, wickets, the doorbell, the alarm, ...) */
+      .art {
+        display: block;
+        white-space: pre;
+        text-indent: 0;
+        line-height: 1;
+        margin: 0.15em 0 0.3em;
+        overflow: hidden;
+      }
+      .art.blink {
+        animation: blink 1.06s steps(1) infinite;
+      }
+      /* The start-up screen: a 486 switching on, then the house's DOS loading (tap to skip) */
+      #boot {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 10;
+        background: #000;
+        color: #b8b8b8; /* the BIOS in grey, as they were; DOS in the page's green */
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(200, 200, 200, 0.35);
+        padding: 0.5em 1ch;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow: hidden;
+      }
+      #boot.dos {
+        color: var(--ink);
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(36, 255, 85, 0.45);
+      }
+      #boot .hi {
+        color: #fff;
+      }
+      #boot .logo {
+        float: right;
+        margin: 0 0 0 2ch;
+        color: #5aa0ff;
+        text-shadow: 0 0 calc(var(--size) / 6) rgba(90, 160, 255, 0.45);
+      }
+      @media (max-width: 700px) {
+        #boot .logo {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar"><span id="title"> HOUSE-DOS 1.0 </span><span id="bar-mid" class="grow"></span><span id="bar-right"></span></div>
+    <div id="screen">
+      <div id="lines"></div>
+      <div id="prompt"><span>C:\HOUSE&gt;</span><span id="typed"></span><span id="cursor"></span></div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      // Opened from a dashboard (?back=/ or /ipad): tapping the title goes back, and so does
+      // being left untouched for BACK_MIN minutes (the kiosk shouldn't stay away from its alerts).
+      // The office TV opens it without, and stays.
+      const BACK = (new URLSearchParams(location.search).get('back') || '').replace(/^(?!\/(?!\/)).*/, '');
+      const BACK_MIN = 15;
+      const KEEP = 150; // lines kept on the page
+      const TYPE_MS = 28; // a letter about this often (a little uneven, like typing)
+      const ENTER_MS = 500; // a typed line waits this long before "enter"
+      const TYPE_MAX = 6; // more waiting than this: the older ones just appear
+      let lastId = 0;
+      let status = {};
+      let skew = 0;
+      let failing = 0;
+      const queue = [];
+      let typing = false;
+
+      // As big as fits at least 96 columns, in whole steps of the font's 8 pixels (so it stays crisp)
+      function size() {
+        const px = Math.max(16, Math.floor((window.innerWidth / 96) * 2 / 8) * 8);
+        document.documentElement.style.setProperty('--size', px + 'px');
+      }
+      size();
+      window.addEventListener('resize', size);
+
+      const pad = (s, n) => (s + ' '.repeat(n)).slice(0, n);
+      const hhmm = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const lineText = (l) => (l.kind === 'DATE' ? l.text : `${hhmm(l.t)} ${pad(l.kind, 8)} ${l.text}`);
+
+      // --- ASCII art for a few rare lines -----------------------------------------------------
+      // Big letters: a 5x5 font drawn with half blocks (so 3 lines tall)
+      const FONT = {
+        A: ['.###.', '#...#', '#####', '#...#', '#...#'], D: ['####.', '#...#', '#...#', '#...#', '####.'],
+        E: ['#####', '#....', '####.', '#....', '#####'], F: ['#####', '#....', '####.', '#....', '#....'],
+        G: ['.####', '#....', '#..##', '#...#', '.###.'], H: ['#...#', '#...#', '#####', '#...#', '#...#'],
+        I: ['#####', '..#..', '..#..', '..#..', '#####'], L: ['#....', '#....', '#....', '#....', '#####'],
+        M: ['#...#', '##.##', '#.#.#', '#...#', '#...#'], N: ['#...#', '##..#', '#.#.#', '#..##', '#...#'],
+        O: ['.###.', '#...#', '#...#', '#...#', '.###.'], R: ['####.', '#...#', '####.', '#..#.', '#...#'],
+        S: ['.####', '#....', '.###.', '....#', '####.'], T: ['#####', '..#..', '..#..', '..#..', '..#..'],
+        U: ['#...#', '#...#', '#...#', '#...#', '.###.'], W: ['#...#', '#...#', '#.#.#', '##.##', '#...#'],
+        Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'], '!': ['..#..', '..#..', '..#..', '.....', '..#..'],
+        ' ': ['...', '...', '...', '...', '...']
+      };
+      function big(word) {
+        const out = [];
+        for (let y = 0; y < 5; y += 2) {
+          let row = '';
+          for (const ch of word) {
+            const g = FONT[ch] || FONT[' '];
+            for (let x = 0; x < g[0].length; x++) {
+              const t = g[y][x] === '#', b = y + 1 < 5 && g[y + 1][x] === '#';
+              row += t && b ? '\u2588' : t ? '\u2580' : b ? '\u2584' : ' ';
+            }
+            row += ' ';
+          }
+          out.push(row.replace(/\s+$/, ''));
+        }
+        return out.join('\n');
+      }
+      function beside(a, b, gap = 3) {
+        const A = a.split('\n'), B = b.split('\n'), w = Math.max(...A.map((x) => x.length));
+        const n = Math.max(A.length, B.length), top = Math.floor((n - B.length) / 2);
+        return Array.from({ length: n }, (_, i) => ((A[i] || '').padEnd(w + gap) + (B[i - top] || '')).replace(/\s+$/, '')).join('\n');
+      }
+      const PIC = {
+        ball: [' \u2584\u2588\u2580\u2588\u2584', ' \u2588\u2584\u2588\u2584\u2588', '  \u2580\u2580\u2580'].join('\n'),
+        stumps: ['   \u2580\u2580       \u2580\u2580', '        \u2580\u2580', ' \u2551    \u2551    \u2551', ' \u2551    \u2551    \u2551', ' \u2551    \u2551    \u2551', '\u2550\u2569\u2550\u2550\u2550\u2550\u2569\u2550\u2550\u2550\u2550\u2569\u2550'].join('\n'),
+        bell: ['     \u2584\u2588\u2584', '   \u2584\u2588\u2588\u2588\u2588\u2588\u2584', '   \u2588\u2588\u2588\u2588\u2588\u2588\u2588', '   \u2588\u2588\u2588\u2588\u2588\u2588\u2588', '  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588', ' \u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580', '      \u2580'].join('\n'),
+        cake: ['    \u00a1  \u00a1  \u00a1', '   \u250c\u2534\u2500\u2500\u2534\u2500\u2500\u2534\u2510', '   \u2502\u2248\u2248\u2248\u2248\u2248\u2248\u2248\u2502', ' \u250c\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2510', ' \u2502 \u2665 \u2665 \u2665 \u2665 \u2665 \u2502', ' \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518'].join('\n'),
+        bin: [' \u2584\u2584\u2584\u2584\u2584\u2584\u2584\u2584\u2584\u2584', ' \u2580\u2588\u2580\u2580\u2580\u2580\u2580\u2580\u2588\u2580', '  \u2588      \u2588', '  \u2588 BINS \u2588', '  \u2588      \u2588', '  \u2588\u2584\u2584\u2584\u2584\u2584\u2584\u2588', '   O    O'].join('\n'),
+        rain: ['      \u2584\u2584\u2588\u2588\u2584\u2584', '   \u2584\u2584\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2584', '  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588', '   \u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580', '   /  /  /  /  /', '  /  /  /  /  /'].join('\n'),
+        moon: ['     \u2584\u2588\u2588\u2588\u2580', '   \u2584\u2588\u2588\u2580        *', '  \u2588\u2588\u2588', '  \u2588\u2588\u2588      *', '   \u2580\u2588\u2588\u2584', '     \u2580\u2588\u2588\u2588\u2584'].join('\n')
+      };
+      function artFor(l) {
+        const k = l.kind, t = l.text || '';
+        if (k === 'DATE') { const m = t.match(/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/); return m ? { art: big(m[0].toUpperCase()) } : null; }
+        if (k === 'GOAL' && /Arsenal/.test(t)) return { art: beside(big('GOAL!'), PIC.ball) };
+        if (k === 'CRICKET' && /^Wicket!/.test(t)) return { art: PIC.stumps };
+        if (k === 'DOOR' && /doorbell rang/i.test(t)) return { art: PIC.bell };
+        if (k === 'HOUSE' && l.level === 'alert' && /alarm/i.test(t)) return { art: big('ALERT!'), blink: true };
+        if (k === 'BIRTHDAY' && /^Happy birthday/.test(t)) return { art: PIC.cake };
+        if (k === 'BINS') return { art: PIC.bin };
+        if (k === 'WEATHER' && /started raining/i.test(t)) return { art: PIC.rain };
+        if (k === 'RAMADAN' && /Ramadan Mubarak|Eid Mubarak/.test(t)) return { art: PIC.moon };
+        return null;
+      }
+      // Only where it fits: the columns there are, less the time and kind on a wide screen
+      function fits(art, isDate) {
+        const ch = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size')) / 2;
+        const cols = Math.floor($('screen').clientWidth / ch) - (isDate || window.innerWidth <= 700 ? 1 : 16);
+        return Math.max(...art.split('\n').map((x) => x.length)) <= cols;
+      }
+
+      function show(l) {
+        const div = document.createElement('div');
+        if (l.kind === 'DATE') {
+          div.className = 'line date';
+          div.textContent = l.text;
+        } else {
+          div.className = `line ${l.level === 'info' ? '' : l.level}`;
+          div.innerHTML = `<span class="t">${hhmm(l.t)}</span> <span class="k">${esc(pad(l.kind, 8))}</span> ${esc(l.text)}`;
+        }
+        const a = artFor(l);
+        if (a && fits(a.art, l.kind === 'DATE')) {
+          const pre = document.createElement('span');
+          pre.className = 'art' + (a.blink ? ' blink' : '');
+          pre.textContent = a.art;
+          div.appendChild(pre);
+        }
+        $('lines').appendChild(div);
+        while ($('lines').children.length > KEEP) $('lines').firstChild.remove();
+      }
+
+      // Sounds, made here (no files): a soft key click for each letter, a "ding" when the line's done.
+      // At night (23:00-06:00, as the screen dims) at a third of the volume. ?sound=0 in the address: none.
+      const SOUND = new URLSearchParams(location.search).get('sound') !== '0';
+      let audio = null;
+      function ac() {
+        if (!SOUND) return null;
+        try {
+          audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+          if (audio.state === 'suspended') audio.resume();
+        } catch (e) {
+          return null;
+        }
+        return audio;
+      }
+      const vol = () => (document.body.classList.contains('night') ? 0.33 : 1);
+      function click() {
+        const a = ac();
+        if (!a) return;
+        const len = Math.floor(a.sampleRate * 0.012);
+        const buf = a.createBuffer(1, len, a.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        const src = a.createBufferSource();
+        src.buffer = buf;
+        const f = a.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 1800 + Math.random() * 900;
+        const g = a.createGain();
+        g.gain.value = 0.35 * vol();
+        src.connect(f).connect(g).connect(a.destination);
+        src.start();
+      }
+      function ding(level) {
+        const a = ac();
+        if (!a) return;
+        const notes = level === 'alert' ? [880, 660, 880] : level === 'warn' ? [740, 554] : [988];
+        notes.forEach((hz, i) => {
+          const o = a.createOscillator();
+          const g = a.createGain();
+          o.type = 'square';
+          o.frequency.value = hz;
+          const t = a.currentTime + i * 0.13;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(0.08 * vol(), t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+          o.connect(g).connect(a.destination);
+          o.start(t);
+          o.stop(t + 0.13);
+        });
+      }
+
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      async function typeNext() {
+        if (typing) return;
+        typing = true;
+        while (queue.length) {
+          while (queue.length > TYPE_MAX) show(queue.shift()); // a backlog: the older ones just appear
+          const l = queue.shift();
+          const text = lineText(l);
+          $('typed').className = l.level === 'info' ? '' : l.level;
+          for (let i = 1; i <= text.length; i++) {
+            $('typed').textContent = text.slice(0, i);
+            if (text[i - 1] !== ' ') click();
+            await sleep(TYPE_MS + Math.random() * 30);
+          }
+          await sleep(ENTER_MS);
+          $('typed').textContent = '';
+          show(l);
+          ding(l.level);
+        }
+        typing = false;
+      }
+
+      function drawBar() {
+        const now = new Date(Date.now() + skew);
+        const when = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + '  ' + now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        $('bar-mid').textContent = '│ ' + when + ' ';
+        const right = [status.weather, status.prayer, status.house, failing > 2 ? 'NO LINK' : null].filter(Boolean);
+        $('bar-right').textContent = right.map((x) => '│ ' + x + ' ').join('');
+        $('bar').className = status.house === 'ALARM' ? 'alarm' : '';
+        const h = now.getHours();
+        document.body.classList.toggle('night', h >= 23 || h < 6);
+      }
+
+      let demoWas = null;
+      async function poll() {
+        try {
+          const r = await fetch(`/api/stream?since=${lastId}`, { cache: 'no-store' });
+          if (!r.ok) throw new Error(r.status);
+          const d = await r.json();
+          // Demo mode switched on or off (core/demo.py): start again, with the lines as now shown.
+          if (demoWas !== null && !!d.demo !== demoWas) return location.reload();
+          demoWas = !!d.demo;
+          skew = d.now * 1000 - Date.now();
+          status = d.status || {};
+          const first = lastId === 0;
+          for (const l of d.lines) {
+            if (l.id <= lastId) continue;
+            lastId = l.id;
+            if (first) show(l); // what was there already: straight on the screen
+            else queue.push(l);
+          }
+          if (first && !d.lines.length) lastId = -1; // nothing yet: anything that comes is new
+          failing = 0;
+          typeNext();
+        } catch (e) {
+          failing++;
+        }
+        drawBar();
+      }
+      if (BACK) {
+        $('title').textContent = ' \u25c4 HOUSE-DOS 1.0 ';
+        $('title').style.cursor = 'pointer';
+        $('title').onclick = () => (location.href = BACK);
+        document.body.style.cursor = 'default';
+        let touched = Date.now();
+        ['touchstart', 'mousedown', 'keydown'].forEach((e) => document.addEventListener(e, () => (touched = Date.now())));
+        setInterval(() => {
+          if (Date.now() - touched > BACK_MIN * 60000) location.href = BACK;
+        }, 30000);
+      }
+      // iPads and phones make sound only after a touch: the first one starts it
+      ['touchstart', 'mousedown', 'keydown'].forEach((e) => document.addEventListener(e, () => ac(), { once: true }));
+      // --- Start-up: the BIOS's memory count and drives, then DOS loading the house --------------
+      // Once per tab (the 04:00 refresh goes straight in), ?boot=0 never; a tap or key skips it.
+      const BOOT = new URLSearchParams(location.search).get('boot') !== '0' && !sessionStorage.getItem('booted');
+      function beep(hz, ms) {
+        const a = ac();
+        if (!a) return;
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = 'square';
+        o.frequency.value = hz;
+        g.gain.value = 0.06 * vol();
+        o.connect(g).connect(a.destination);
+        o.start();
+        o.stop(a.currentTime + ms / 1000);
+      }
+      async function boot() {
+        const box = document.createElement('div');
+        box.id = 'boot';
+        document.body.appendChild(box);
+        let skip = false;
+        const end = () => (skip = true);
+        ['touchstart', 'mousedown', 'keydown'].forEach((e) => document.addEventListener(e, end, { once: true }));
+        const wait = (ms) => (skip ? null : sleep(ms));
+        const put = (html) => box.insertAdjacentHTML('beforeend', html);
+        const say = async (text, ms = 120) => { put(esc(text) + '\n'); await wait(ms); };
+        const now = new Date();
+        const stamp = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}/${String(now.getFullYear()).slice(2)}`;
+        try {
+          put('<span class="logo">' + esc(['╔════════╗', '║ ┌────┐ ║', '║ │486 │ ║', '║ │DX2 │ ║', '║ └────┘ ║', '╚════════╝', ' HOUSE PC '].join('\n')) + '</span>');
+          await say('HOUSE Modular BIOS v4.86G, An Energy Saving Ally', 60);
+          await say(`Copyright (C) 1993-${now.getFullYear()}, House Systems Ltd.`, 400);
+          await say('');
+          await say('486DX2-66 CPU at 66MHz', 300);
+          put('Memory Test : <span class="hi" id="mem">0K</span>');
+          for (let k = 0; k <= 16384 && !skip; k += 256) {
+            document.getElementById('mem').textContent = k + 'K';
+            if (k % 1024 === 0) click();
+            await wait(22);
+          }
+          if (!skip) document.getElementById('mem').textContent = '16384K OK';
+          put('\n');
+          beep(1000, 180);
+          await wait(500);
+          await say('');
+          for (const [where, what] of [['Primary Master  ', 'HOUSE-HDD 540MB'], ['Primary Slave   ', 'None'], ['Secondary Master', 'CD-ROM 4X'], ['Secondary Slave ', 'None']]) {
+            put(esc(`Detecting IDE ${where} ... `));
+            for (let i = 0; i < 4; i++) { click(); await wait(90); }
+            await say(what, 120);
+          }
+          await say('');
+          await say('Press DEL to enter SETUP', 900);
+          await say(`${stamp}-i486-HOUSE-2A4KDS00`, 900);
+          box.innerHTML = '';
+          box.className = 'dos';
+          await wait(500);
+          await say('Starting HOUSE-DOS...', 900);
+          await say('');
+          await say('HIMEM is testing extended memory...done.', 500);
+          await say('');
+          await say('C:\\>CD \\HOUSE', 300);
+          await say('C:\\HOUSE>HOUSE.EXE', 400);
+          put(esc('Connecting to the house') );
+          for (let i = 0; i < 6; i++) { put('.'); await wait(150); }
+          const ok = await fetch('/api/stream?since=999999999', { cache: 'no-store' }).then((r) => r.ok).catch(() => false);
+          await say(ok ? ' OK' : ' NO LINK (carrying on)', 300);
+          put(esc('Loading the stream') );
+          for (let i = 0; i < 6; i++) { put('.'); click(); await wait(120); }
+          await say(' OK', 600);
+        } finally {
+          sessionStorage.setItem('booted', '1');
+          box.remove();
+        }
+      }
+
+      (BOOT ? boot() : Promise.resolve()).then(() => {
+        poll();
+        setInterval(poll, 4000);
+      });
+      drawBar();
+      setInterval(drawBar, 1000);
+      // Once a day (at 04:00) start afresh, picking up any change to this page
+      setInterval(() => {
+        const n = new Date();
+        if (n.getHours() === 4 && n.getMinutes() === 0) location.reload();
+      }, 60000);
+    </script>
+  </body>
+</html>

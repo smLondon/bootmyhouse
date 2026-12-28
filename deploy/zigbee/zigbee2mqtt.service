@@ -1,0 +1,18 @@
+# Zigbee2MQTT: talks to the Zigbee USB dongle and reports every device's
+# readings to Mosquitto, where the dashboard listens (backend/providers/zigbee.py).
+# Installed by deploy/zigbee/setup.sh, which fills in __USER__ and __HOME__.
+[Unit]
+Description=Zigbee2MQTT
+After=network.target mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+User=__USER__
+WorkingDirectory=__HOME__/zigbee2mqtt
+ExecStart=__HOME__/.local/node/bin/node index.js
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

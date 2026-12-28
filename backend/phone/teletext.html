@@ -1,0 +1,1777 @@
+<!doctype html>
+<!--
+  HOUSEFAX: Teletext dashboard (/teletext), Mode 7 with the Bedstead font and block mosaics.
+  Never stretched: always 25 rows, scaled evenly to the screen's height, with as many columns as
+  the width holds in Bedstead's own letter shape (40 to 80: ~55 on 4:3, ~66 on 16:10, ~74 on 16:9).
+  Data: GET /api/teletext (core/teletext.py). Font: /teletext/font.woff (Bedstead).
+  Query params:
+    ?page=200    start on a page (100, 101, 150, 160, 200, 300, 400, 430, 500, 600, 700, 800)
+    ?remote=1    start with the remote keypad panel open beside the screen
+    ?fit=1       keep to 40x25, centred on black
+    ?crt=0       disable CRT scanlines
+    ?wait=0      jump immediately without the short page-search roll
+    ?hold=1      hold the current subpage (and the carousel)
+    ?cycle=0     no carousel (otherwise each page in turn, 30 s each, paused for 2 min after a touch)
+    ?back=/      show a Back button on the remote and return after 15 min idle
+-->
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>HOUSEFAX</title>
+    <style>
+      @font-face {
+        font-family: 'Bedstead';
+        src: url('/teletext/font.woff') format('woff');
+        font-display: swap;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #000000;
+        color: #ffffff;
+        overflow: hidden;
+        font-family: 'Bedstead', 'Courier New', monospace;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: -webkit-flex;
+        display: flex;
+        background: #000000;
+        overflow: hidden;
+      }
+      #screen-wrap {
+        position: relative;
+        -webkit-flex: 1 1 auto;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        background: #000000;
+        overflow: hidden;
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: center;
+        align-items: center;
+        -webkit-justify-content: center;
+        justify-content: center;
+        transition: opacity 1.5s;
+      }
+      body.night #screen-wrap {
+        opacity: 0.45;
+      }
+      /* Logical Teletext plane: (COLS * 18) x 750 px, scaled uniformly in Bedstead proportions */
+      #screen-box {
+        position: relative;
+        width: 720px;
+        height: 750px;
+        overflow: hidden;
+        background: #000000;
+        transform-origin: center center;
+        -webkit-transform-origin: center center;
+        -webkit-flex: none;
+        flex: none;
+      }
+      #runs {
+        position: relative;
+        width: 100%;
+        height: 750px;
+        font-size: 30px;
+        line-height: 30px;
+      }
+      #runs .run {
+        position: absolute;
+        white-space: pre;
+        line-height: 30px;
+      }
+      #runs .txt {
+        height: 30px;
+        transform-origin: 0 0;
+        -webkit-transform-origin: 0 0;
+      }
+      /* Invisible click hotspots mapped onto the Teletext grid */
+      #hotspots {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 5;
+      }
+      #hotspots button {
+        position: absolute;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      #hotspots button:focus-visible {
+        outline: 2px solid #ffffff;
+      }
+      /* Authentic subtle CRT scan lines */
+      #crt {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        pointer-events: none;
+        z-index: 10;
+        background: repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.28) 0px,
+          rgba(0, 0, 0, 0.28) 1px,
+          rgba(0, 0, 0, 0) 1px,
+          rgba(0, 0, 0, 0) 3px
+        );
+      }
+      body.no-crt #crt {
+        display: none;
+      }
+
+      /* Corner toggle button to reveal the remote panel */
+      #remote-tab {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        z-index: 25;
+        border: 1px solid #34363d;
+        border-radius: 6px;
+        background: rgba(27, 28, 32, 0.85);
+        color: #ffffff;
+        font-family: 'Bedstead', 'Courier New', monospace;
+        font-size: 14px;
+        padding: 5px 10px;
+        cursor: pointer;
+        opacity: 0.2;
+        transition: opacity 0.2s;
+      }
+      #remote-tab:hover,
+      #app.remote-open #remote-tab {
+        opacity: 0.95;
+      }
+      #app.remote-open #remote-tab {
+        display: none;
+      }
+
+      /* Remote panel matching the working reference (#1b1c20, Bedstead buttons) */
+      #remote {
+        display: none;
+        width: 340px;
+        max-width: 100%;
+        height: 100%;
+        background: #1b1c20;
+        color: #ffffff;
+        padding: 28px 28px 24px;
+        -webkit-flex: none;
+        flex: none;
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        overflow-y: auto;
+        z-index: 30;
+        border-left: 2px solid #2b2d34;
+      }
+      #app.remote-open #remote {
+        display: -webkit-flex;
+        display: flex;
+      }
+      .rm-top {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: center;
+        align-items: center;
+        -webkit-justify-content: space-between;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+      .rm-title {
+        font-size: 20px;
+        line-height: 24px;
+      }
+      .rm-close {
+        border: 0;
+        border-radius: 8px;
+        background: #34363d;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 18px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .rm-grid3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-gap: 10px;
+        margin-bottom: 16px;
+      }
+      .rm-grid4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-gap: 10px;
+        margin-bottom: 16px;
+      }
+      .rm-grid2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-gap: 10px;
+        margin-bottom: 16px;
+      }
+      .rm-btn {
+        height: 54px;
+        border: 0;
+        border-radius: 8px;
+        background: #34363d;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 22px;
+        cursor: pointer;
+      }
+      .rm-btn.sm {
+        height: 44px;
+        font-size: 17px;
+      }
+      .rm-btn.on {
+        background: #ffffff;
+        color: #000000;
+      }
+      .rm-fast {
+        height: 40px;
+        border: 0;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .rm-btn:focus-visible,
+      .rm-fast:focus-visible,
+      .rm-close:focus-visible {
+        outline: 3px solid #ffffff;
+        outline-offset: 2px;
+      }
+      .rm-note {
+        margin-top: auto;
+        font-size: 16px;
+        line-height: 22px;
+        color: #c9ccd4;
+      }
+      .rm-back {
+        display: none;
+        margin-top: 12px;
+        height: 44px;
+        line-height: 44px;
+        text-align: center;
+        border-radius: 8px;
+        background: #2b2d34;
+        color: #00ffff;
+        text-decoration: none;
+        font-size: 17px;
+      }
+      @media (max-width: 900px) {
+        #remote {
+          position: fixed;
+          top: 0;
+          right: 0;
+          bottom: 0;
+          width: 310px;
+          box-shadow: -8px 0 24px rgba(0, 0, 0, 0.75);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="screen-wrap">
+        <div id="screen-box">
+          <div id="runs"></div>
+          <div id="hotspots"></div>
+        </div>
+        <div id="crt" aria-hidden="true"></div>
+      </div>
+
+      <button id="remote-tab" title="Open remote keypad (M)">REMOTE</button>
+
+      <aside id="remote" aria-label="Teletext remote control">
+        <div class="rm-top">
+          <div class="rm-title">Key in a page number</div>
+          <button class="rm-close" id="rm-close" title="Close remote">X</button>
+        </div>
+        <div class="rm-grid3" id="rm-digits"></div>
+        <div class="rm-grid4">
+          <button class="rm-fast" style="background:#ff0000" data-f="0" aria-label="Red link"></button>
+          <button class="rm-fast" style="background:#00ff00" data-f="1" aria-label="Green link"></button>
+          <button class="rm-fast" style="background:#ffff00" data-f="2" aria-label="Yellow link"></button>
+          <button class="rm-fast" style="background:#00ffff" data-f="3" aria-label="Cyan link"></button>
+        </div>
+        <div class="rm-grid2">
+          <button class="rm-btn sm" id="rm-index">Index</button>
+          <button class="rm-btn sm" id="rm-reveal">Reveal</button>
+          <button class="rm-btn sm" id="rm-hold">Hold</button>
+          <button class="rm-btn sm" id="rm-fit">Wide</button>
+          <button class="rm-btn sm" id="rm-crt">CRT</button>
+        </div>
+        <div class="rm-note" id="rm-note">Live house data. Try 100, 200, 400 or 800.</div>
+        <a class="rm-back" id="rm-back" href="/">&lt; Back to dashboard</a>
+      </aside>
+    </div>
+
+    <script>
+      (function () {
+        var COL = { R: '#ff0000', G: '#00ff00', Y: '#ffff00', B: '#0000ff', M: '#ff00ff', C: '#00ffff', W: '#ffffff' };
+        var LINKS = {
+          100: [500, 200, 400, 430],
+          101: [300, 400, 430, 100],
+          150: [100, 200, 600, 100],
+          160: [500, 400, 200, 100],
+          200: [700, 600, 400, 100],
+          300: [101, 500, 400, 100],
+          400: [500, 430, 200, 100],
+          430: [500, 400, 101, 100],
+          500: [430, 400, 160, 100],
+          600: [200, 700, 500, 100],
+          700: [200, 600, 400, 100],
+          800: [500, 300, 400, 100]
+        };
+        var ORDER = [100, 101, 160, 200, 300, 400, 430, 500, 600, 700, 800];
+        var POLL_MS = 10000;
+        var SUB_MS = 12000;
+        var BACK_MIN = 15;
+        var CYCLE = (new URLSearchParams(window.location.search)).get('cycle') !== '0';
+
+        var params = new URLSearchParams(window.location.search);
+        var backRaw = params.get('back') || '';
+        var BACK = /^\/(?!\/)/.test(backRaw) ? backRaw : '';
+        var initPg = parseInt(params.get('page') || '', 10);
+
+        var state = {
+          page: LINKS[initPg] ? initPg : 100,
+          prev: 100,
+          sub: 0,
+          reveal: false,
+          held: params.get('hold') === '1',
+          crt: params.get('crt') !== '0',
+          wideMode: params.get('fit') !== '1', // default: true un-stretched wide fill!
+          cols: 40,
+          remoteOpen: params.get('remote') === '1',
+          wait: params.get('wait') !== '0',
+          entry: '',
+          seek: '',
+          data: null,
+          skew: 0,
+          failing: 0,
+          lastDingAt: 0
+        };
+
+        var huntTimer = null;
+        var backTimer = null;
+        var touchedAt = Date.now();
+        var pageAt = Date.now();
+        // The carousel: each page in turn for CYCLE_MS; someone using the remote or keys (or Hold,
+        // or the remote panel open) pauses it, and it carries on CYCLE_PAUSE_MS after the last touch.
+        var CYCLE_MS = 30000, CYCLE_PAUSE_MS = 120000;
+        if (!BACK) touchedAt -= CYCLE_PAUSE_MS; // on the TV it starts turning straight away; opened from a dashboard, after a pause
+        document.addEventListener('keydown', function () { touchedAt = Date.now(); }, true);
+        document.addEventListener(window.PointerEvent ? 'pointerdown' : 'touchstart', function () { touchedAt = Date.now(); }, true);
+        var stillMedia = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+        function $(id) { return document.getElementById(id); }
+
+        // --- String & block-mosaic helpers ------------------------------------
+        function repeat(ch, n) {
+          var s = '';
+          for (var i = 0; i < n; i++) s += ch;
+          return s;
+        }
+        function cpLen(s) {
+          var stripped = String(s).replace(/\^./g, ' ');
+          return Array.from ? Array.from(stripped).length : stripped.length;
+        }
+        function padR(s, n) {
+          s = String(s === null || s === undefined ? '' : s);
+          var l = cpLen(s);
+          return l >= n ? s : s + repeat(' ', n - l);
+        }
+        function padL(s, n) {
+          s = String(s === null || s === undefined ? '' : s);
+          var l = cpLen(s);
+          return l >= n ? s : repeat(' ', n - l) + s;
+        }
+        function centerRaw(s, n) {
+          var l = cpLen(s);
+          if (l >= n) return s;
+          var left = Math.floor((n - l) / 2);
+          return repeat(' ', left) + s;
+        }
+        function trunc(s, n) {
+          s = clean(s);
+          return s.length <= n ? s : s.slice(0, n);
+        }
+        function clean(s) {
+          return String(s === null || s === undefined ? '' : s)
+            .replace(/\s+/g, ' ')
+            .replace(/[\u2018\u2019]/g, "'")
+            .replace(/[\u201c\u201d]/g, '"')
+            .replace(/[\u2013\u2014]/g, '-')
+            .replace(/\u2026/g, '...')
+            .trim();
+        }
+        function wrap(text, width, maxLines) {
+          var words = clean(text).split(' ');
+          var lines = [];
+          var cur = '';
+          for (var i = 0; i < words.length; i++) {
+            var w = words[i];
+            if (!w) continue;
+            if (!cur) cur = w.slice(0, width);
+            else if (cur.length + 1 + w.length <= width) cur += ' ' + w;
+            else {
+              lines.push(cur);
+              if (maxLines && lines.length >= maxLines) return lines;
+              cur = w.slice(0, width);
+            }
+          }
+          if (cur && (!maxLines || lines.length < maxLines)) lines.push(cur);
+          return lines;
+        }
+        function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+        function nowDate() { return new Date(Date.now() + state.skew); }
+        function hhmm(ts) {
+          if (!ts) return '--:--';
+          var d = new Date(ts * 1000);
+          return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+        }
+        function hhmmss(ts) {
+          if (!ts) return '--:--:--';
+          var d = new Date(ts * 1000);
+          return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+        }
+        function hhmmFromIso(iso) {
+          if (!iso) return '--:--';
+          if (iso.indexOf('T') >= 0) {
+            var d = new Date(iso);
+            if (!isNaN(d.getTime())) return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+            return iso.slice(11, 16);
+          }
+          return 'All day';
+        }
+        function dayLabel(iso) {
+          if (!iso) return '';
+          var d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso);
+          if (isNaN(d.getTime())) return iso.slice(0, 10);
+          var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+          var mons = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+          return days[d.getDay()] + ' ' + d.getDate() + ' ' + mons[d.getMonth()];
+        }
+        function shortDayName(iso) {
+          var d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso);
+          var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          return isNaN(d.getTime()) ? iso.slice(0, 3) : days[d.getDay()];
+        }
+        function ago(ts) {
+          if (!ts) return '';
+          var s = Math.max(0, Math.floor(nowDate().getTime() / 1000 - ts));
+          if (s < 90) return s + 's ago';
+          var m = Math.floor(s / 60);
+          if (m < 60) return m + ' min ago';
+          var h = Math.floor(m / 60);
+          if (h < 24) return h + ' hr ago';
+          if (h < 48) return 'yesterday';
+          return Math.floor(h / 24) + ' days ago';
+        }
+
+        function sextant(n) {
+          if (n === 0) return ' ';
+          if (n === 63) return '\u2588';
+          if (n === 21) return '\u258c';
+          if (n === 42) return '\u2590';
+          return String.fromCodePoint(0x1fb00 + n - 1 - (n > 21 ? 1 : 0) - (n > 42 ? 1 : 0));
+        }
+        function mosaic(px) {
+          var out = [];
+          for (var y = 0; y < px.length; y += 3) {
+            var l = '';
+            for (var x = 0; x < px[0].length; x += 2) {
+              var n = 0;
+              for (var j = 0; j < 3; j++) {
+                for (var i = 0; i < 2; i++) {
+                  if (((px[y + j] || '')[x + i] || '.') === '#') n |= 1 << (j * 2 + i);
+                }
+              }
+              l += sextant(n);
+            }
+            out.push(l);
+          }
+          return out;
+        }
+
+        var LET = {
+          H: ['##..##', '##..##', '##..##', '##..##', '######', '##..##', '##..##', '##..##', '##..##'],
+          O: ['.####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
+          U: ['##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
+          S: ['.#####', '######', '##....', '#####.', '.#####', '....##', '....##', '######', '#####.'],
+          E: ['######', '######', '##....', '#####.', '#####.', '##....', '##....', '######', '######'],
+          F: ['######', '######', '##....', '#####.', '#####.', '##....', '##....', '##....', '##....'],
+          A: ['.####.', '######', '##..##', '##..##', '######', '######', '##..##', '##..##', '##..##'],
+          X: ['##..##', '##..##', '##..##', '.####.', '..##..', '.####.', '##..##', '##..##', '##..##']
+        };
+        function bigWord(w) {
+          var rows = [];
+          for (var y = 0; y < 9; y++) {
+            var parts = [];
+            for (var i = 0; i < w.length; i++) parts.push(LET[w.charAt(i)][y]);
+            rows.push(parts.join('..'));
+          }
+          return mosaic(rows);
+        }
+        var LOGO = bigWord('HOUSEFAX');
+        function RULE(c, w) {
+          return '^' + c + repeat('\ud83e\udf0b', (w || state.cols) - 1);
+        }
+        function bar(bg, fg, t, C, doubleH) {
+          // Full-width solid background strip (with ^k terminator unneeded at line end)
+          var prefix = '^' + bg + '^n^' + fg + (doubleH ? '^D' : '');
+          var room = C - cpLen(prefix);
+          var line = prefix + padR(trunc(t, room), room);
+          return doubleH ? [line, ''] : [line];
+        }
+        function barSplit(bg, fg, leftText, rightText, C, doubleH) {
+          var prefix = '^' + bg + '^n^' + fg + (doubleH ? '^D' : '');
+          var room = C - cpLen(prefix);
+          var r = String(rightText || '');
+          var l = trunc(leftText, Math.max(0, room - r.length - 1));
+          var gap = Math.max(1, room - l.length - r.length);
+          var line = prefix + l + repeat(' ', gap) + r;
+          return doubleH ? [line, ''] : [line];
+        }
+        function title(bg, fg, t, C) {
+          return bar(bg, fg, t, C, true);
+        }
+        function ixRow(items, C) {
+          // Evenly distribute 2 or 3 index entries across C columns
+          var k = items.length;
+          var colW = Math.floor((C - 1) / k);
+          var line = ' ';
+          for (var i = 0; i < k; i++) {
+            var label = items[i][0], pg = items[i][1];
+            if (!label) {
+              line += repeat(' ', colW);
+            } else {
+              var txtW = Math.max(1, colW - pg.length - 3); // the two colour codes take a cell each
+              line += '^W' + padR(trunc(label, txtW), txtW) + '^Y' + pg + ' ';
+            }
+          }
+          return line;
+        }
+        function ixLinks(items, y, C) {
+          var k = items.length;
+          var colW = Math.floor((C - 1) / k);
+          var out = [];
+          for (var i = 0; i < k; i++) {
+            if (items[i][1]) out.push({ y: y, x: 1 + i * colW, w: colW, page: parseInt(items[i][1], 10) });
+          }
+          return out;
+        }
+        function joinCols(leftLines, rightLines, leftW, sep, count) {
+          var out = [];
+          for (var i = 0; i < count; i++) {
+            var L = padR(leftLines[i] || '', leftW);
+            var R = rightLines[i] || '';
+            out.push(L + (sep || '  ') + R);
+          }
+          return out;
+        }
+
+        var BELL = mosaic([
+          '..........####..........', '........########........', '......############......',
+          '.....##############.....', '....################....', '....################....',
+          '....################....', '....################....', '....################....',
+          '...##################...', '..####################..', '.######################.',
+          '.######################.', '........................', '.........######.........',
+          '..........####..........', '........................', '........................'
+        ]);
+        var MAP = [
+          '    \ud83e\udf2d\ud83e\udf35\ud83e\udf13        ', ' \ud83e\udf26\ud83e\udf04\u2590\u2588\ud83e\udf15         ',
+          ' \ud83e\udf00\ud83e\udf22\u2588\u2588\u2588\u2588\ud83e\udf1b       ', '  \ud83e\udf1e\u2588\u2588\u2588\u2588\ud83e\udf04       ',
+          '  \ud83e\udf09\ud83e\udf37\u2588\u2588\ud83e\udf1d        ', '  \ud83e\udf09\ud83e\udf2e\ud83e\udf2c\u2588\u2588\ud83e\udf3a       ',
+          ' \ud83e\udf35\ud83e\udf39 \u2588\u2588\u2588\u2588\ud83e\udf13      ', '\ud83e\udf26\u2588\u2588\ud83e\udf13\ud83e\udf00\ud83e\udf07\u2588\u2588\ud83e\udf3a\ud83e\udf0f     ',
+          ' \ud83e\udf00\ud83e\udf02   \ud83e\udf28\u2588\u2588\u2588     ', '    \ud83e\udf1e\ud83e\udf2d\ud83e\udf37\u2588\u2588\u2588\ud83e\udf13    ',
+          '    \ud83e\udf01\u2588\u2588\u2588\u2588\u2588\ud83e\udf3a\ud83e\udf39   ', '    \ud83e\udf2d\u2588\u2588\u2588\u2588\u2588\u2588\u2588   ',
+          '    \ud83e\udf06\ud83e\udf2c\u2588\u2588\u2588\u2588\u2588\ud83e\udf00   ', '    \ud83e\udf1e\ud83e\udf39\ud83e\udf3b\u2588\u2588\u2588\u2588\ud83e\udf04   ',
+          '    \ud83e\udf3b\u2588\u2583\u2583\u2580      ', '   \ud83e\udf01           '
+        ];
+        // Restore exact authentic coast line on row 14
+        MAP[14] = '    \ud83e\udf3b\u2588\ud83e\udf02\ud83e\udf02\ud83e\udf00      ';
+        var HOUSE = [
+          '        ^R\ud83e\udf1e\ud83e\udf2d\ud83e\udf2d\ud83e\udf0f',
+          '      ^R\ud83e\udf1e\ud83e\udf35\u2588\u2588\u2588\u2588\ud83e\udf31\ud83e\udf0f',
+          '   ^R\ud83e\udf1e\ud83e\udf35\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\ud83e\udf31\ud83e\udf0f',
+          '   ^W\u2588\u2588^Y\u2588\u2588^W\u2588\u2588^B\u2588\u2588^W\u2588\u2588',
+          '   ^W\u2588\u2588^Y\u2588\u2588^W\u2588\u2588^B\u2588\u2588^W\u2588\u2588',
+          '   ^W\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588',
+          '   ^W\u2588\u2588^Y\u2588\u2588^W\u2588\u2588^G\u2588\u2588^W\u2588\u2588',
+          '   ^W\u2588\u2588^Y\u2588\u2588^W\u2588\u2588^G\u2588\u2588^W\u2588\u2588',
+          '^G' + repeat('\ud83e\udf0b', 18)
+        ];
+
+        var WMO = {
+          0: 'Clear', 1: 'Sunny', 2: 'Partly cld', 3: 'Overcast', 45: 'Fog', 48: 'Rime fog',
+          51: 'Drizzle', 53: 'Drizzle', 55: 'Heavy drzl', 56: 'Frz drzl', 57: 'Frz drzl',
+          61: 'Lt rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Frz rain', 67: 'Frz rain',
+          71: 'Lt snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers',
+          82: 'Hvy shwrs', 85: 'Snow shwr', 86: 'Snow shwr', 95: 'Storm', 96: 'Hail', 99: 'Storm'
+        };
+        function wmo(code) { return WMO[code] || 'Cloudy'; }
+
+        var FUN = [
+          { j1: 'Why did the lamp', j2: 'go to school?', a: 'To get a bit brighter!',
+            q: [['Which planet has the most moons?', 'Saturn'], ['How many bones does a shark have?', "None. It's all cartilage"], ["What's a group of crows called?", 'A murder']] },
+          { j1: 'What do you call', j2: 'a sleeping dinosaur?', a: 'A dino-snore!',
+            q: [['What is the largest ocean on Earth?', 'The Pacific Ocean'], ['Which bird can fly backwards?', 'A hummingbird'], ['How many sides on a heptagon?', 'Seven']] },
+          { j1: 'Why did the clock', j2: 'get sent to detention?', a: 'For tocking in class!',
+            q: [['Which planet is the Red Planet?', 'Mars'], ['What is the fastest land animal?', 'The cheetah'], ['How many colours in a rainbow?', 'Seven']] },
+          { j1: 'What has hands', j2: 'but cannot clap?', a: 'A clock on the wall!',
+            q: [['Which gas do plants breathe in?', 'Carbon dioxide'], ['Capital city of Japan?', 'Tokyo'], ['How many legs does an octopus have?', 'Eight']] }
+        ];
+
+        function nextPrayer(d) {
+          if (!d || !d.prayer || !d.prayer.days) return null;
+          var todayIso = d.local_date;
+          var hh = d.local_hhmm;
+          for (var i = 0; i < d.prayer.days.length; i++) {
+            var day = d.prayer.days[i];
+            var prayers = day.prayers || [];
+            for (var j = 0; j < prayers.length; j++) {
+              var p = prayers[j];
+              if (p.id === 'sunrise') continue;
+              if (day.date !== todayIso || (p.start && p.start > hh)) {
+                var mins = null;
+                if (day.date === todayIso && p.start) {
+                  var ph = parseInt(p.start.slice(0, 2), 10) * 60 + parseInt(p.start.slice(3, 5), 10);
+                  var nh = parseInt(hh.slice(0, 2), 10) * 60 + parseInt(hh.slice(3, 5), 10);
+                  mins = ph - nh;
+                }
+                return { name: p.name, start: p.start, jamaat: p.jamaat, tomorrow: day.date !== todayIso, mins: mins };
+              }
+            }
+          }
+          return null;
+        }
+        function fmtDuration(mins) {
+          if (mins === null || mins === undefined || mins < 0) return '';
+          var h = Math.floor(mins / 60), m = mins % 60;
+          if (h > 0 && m > 0) return h + ' hr ' + m + ' min';
+          if (h > 0) return h + ' hr';
+          return m + ' min';
+        }
+        function houseStatus(d) {
+          var s = d && d.security;
+          if (!s) return { label: 'Off', fg: 'G', headline: 'All well at home', ok: true };
+          if (s.siren) return { label: 'ALARM', fg: 'R', headline: 'ALARM SOUNDING!', ok: false };
+          if (s.pending) return { label: 'Entry', fg: 'Y', headline: 'Movement while armed', ok: false };
+          if (s.night) return { label: 'Night', fg: 'C', headline: 'Night mode on', ok: true };
+          if (s.armed) return { label: 'Armed', fg: 'Y', headline: 'House is armed', ok: true };
+          if (d && d.alerts && d.alerts.length) return { label: 'Off', fg: 'G', headline: clean(d.alerts[0].title), ok: false };
+          return { label: 'Off', fg: 'G', headline: 'All well at home', ok: true };
+        }
+        function applianceRow(d, match) {
+          var apps = (d && d.zigbee && d.zigbee.appliances) || [];
+          for (var i = 0; i < apps.length; i++) {
+            if (String(apps[i].name || '').toLowerCase().indexOf(match) >= 0) return apps[i];
+          }
+          return null;
+        }
+        function roomLampOn(d, roomName) {
+          var ls = (d && d.lights) || [];
+          var rn = String(roomName || '').toLowerCase();
+          for (var i = 0; i < ls.length; i++) {
+            var ln = String(ls[i].name || '').toLowerCase();
+            if (ln.indexOf(rn) >= 0 || rn.indexOf(ln) >= 0) {
+              var lamps = ls[i].lamps || [];
+              for (var j = 0; j < lamps.length; j++) if (lamps[j].on) return true;
+            }
+          }
+          return false;
+        }
+        function gatherRooms(d) {
+          var z = (d && d.hive && d.hive[0]) || null;
+          var rms = [];
+          var zr = (d && d.zigbee && d.zigbee.rooms) || [];
+          for (var r = 0; r < zr.length; r++) rms.push({ name: zr[r].name, t: zr[r].temperature, h: zr[r].humidity });
+          if (z) rms.unshift({ name: 'Hall', t: z.current, h: null });
+          var seen = {};
+          for (var s = 0; s < rms.length; s++) seen[String(rms[s].name || '').toLowerCase()] = true;
+          var ls = (d && d.lights) || [];
+          for (var l = 0; l < ls.length; l++) {
+            var ln = String(ls[l].name || '').toLowerCase();
+            if (!seen[ln]) rms.push({ name: ls[l].name, t: null, h: null });
+          }
+          return rms;
+        }
+        // Headings over roomLine's columns: each colour code in a row takes a cell too.
+        function roomHead(nameW) {
+          return '^C' + padR('Room', nameW) + ' ' + padL('Temp', 5) + '  ' + padL('Hum', 5) + '  ' + 'Lamps';
+        }
+        function roomLine(name, t, h, lampOn, nameW, compact) {
+          var x = typeof t === 'number' ? t : NaN;
+          var tc = isNaN(x) ? '^W' : x < 19 ? '^C' : x > 21 ? '^R' : '^G';
+          var tStr = isNaN(x) ? ' --.-' : padL(x.toFixed(1), 5);
+          var hStr = typeof h === 'number' ? padL(Math.round(h), 5) : '   --';
+          var lStr = lampOn ? (compact ? '^Y\u25cf On' : '^Y\u25cf Lamp on') : '^W  Off';
+          return '^W' + padR(trunc(name, nameW - 1), nameW) + tc + tStr + '\u00b0^W' + hStr + '%' + lStr;
+        }
+
+        // --- Pages (responsive to C columns, neat un-stretched layout) --------
+        function buildPage(no, d, C) {
+          if (no === '100') return pg100(d, C);
+          if (no === '101') return pg101(d, C);
+          if (no === '150') return pg150(d, C);
+          if (no === '160') return pg160(d, C);
+          if (no === '200') return pg200(d, C);
+          if (no === '300') return pg300(d, C);
+          if (no === '400') return pg400(d, C);
+          if (no === '430') return pg430(d, C);
+          if (no === '500') return pg500(d, C);
+          if (no === '600') return pg600(d, C);
+          if (no === '700') return pg700(d, C);
+          if (no === '800') return pg800(C);
+          return pg100(d, C);
+        }
+
+        // P100's "at a glance": who's home, the heating, the tube, what's next, the top story.
+        function glanceRows(d, C, wide) {
+          var people = (d && d.people) || [], home = [];
+          for (var i = 0; i < people.length; i++) if (people[i].home) home.push(people[i].name);
+          var homeV = home.length ? '^G' + home.join(', ') : '^YNobody home';
+          var z = (d && d.hive && d.hive[0]) || null, heatV = '^W--';
+          if (z) {
+            var tin = typeof z.current === 'number' ? z.current.toFixed(1) + '\u00b0' : '--\u00b0';
+            heatV = z.heating ? '^Y' + tin + ', on to ' + Math.round(z.target || 0) + '\u00b0'
+              : z.mode === 'OFF' ? '^C' + tin + ', switched off' : '^G' + tin + ', off';
+          }
+          var tube = (d && d.travel && d.travel.tube) || [], bad = [];
+          for (var t = 0; t < tube.length; t++) if (tube[t].level && tube[t].level !== 'good') bad.push(tube[t]);
+          var severe = false;
+          for (var b = 0; b < bad.length; b++) if (bad[b].level === 'severe') severe = true;
+          var tubeV = !tube.length ? '^W--' : !bad.length ? '^GGood service' :
+            (severe ? '^R' : '^Y') + (bad.length === 1 ? bad[0].name + ' ' + String(bad[0].status || '').toLowerCase() : bad.length + ' lines disrupted');
+          var nextV = '', nowHm = (d && d.local_hhmm) || '';
+          var evs = (d && d.today && d.today.events) || [];
+          for (var e = 0; e < evs.length; e++) {
+            var st = String(evs[e].start || '');
+            if (!evs[e].all_day && !evs[e].next_day && st.slice(11, 16) >= nowHm) { nextV = '^C' + st.slice(11, 16) + ' ' + clean(evs[e].title); break; }
+          }
+          var fb = d && d.football, mLabel = 'Next', mV = '';
+          if (fb) {
+            var live = fb.live || [], fx = fb.fixtures || [], m = null, ars = function (x) { return /Arsenal/.test(String(x.home) + String(x.away)); };
+            for (var l = 0; l < live.length && !m; l++) if (ars(live[l])) m = live[l];
+            if (m) { mLabel = 'LIVE'; mV = '^R' + (m.home_tla || m.home) + ' ' + ((m.score && m.score.home) || 0) + '-' + ((m.score && m.score.away) || 0) + ' ' + (m.away_tla || m.away) + (m.minute ? ' ' + m.minute + "'" : ''); }
+            for (var f = 0; f < fx.length && !mV; f++) if (ars(fx[f])) {
+              var dt = new Date(fx[f].utc);
+              mV = '^C' + (fx[f].home_tla || fx[f].home) + ' v ' + (fx[f].away_tla || fx[f].away) + ' ' + (dt.toDateString() === nowDate().toDateString() ? 'today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()]) + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
+            }
+          }
+          var news = d && d.news && d.news.news && d.news.news.items && d.news.news.items[0];
+          var newsV = news ? '^W' + clean(news.title) : '';
+          function cell(label, v, w) { return '^C' + padR(label, 7) + trunc(v, w - 8); }
+          var items = [['Home', homeV], ['Heating', heatV], ['Tube', tubeV]];
+          if (nextV) items.push(['Next', nextV]);
+          if (mV) items.push([mLabel === 'LIVE' ? 'LIVE' : 'Arsenal', mV]);
+          var out = [];
+          if (wide) {
+            var half = Math.floor(C / 2);
+            if (items.length % 2) items.push(['', '']);
+            for (var k = 0; k < items.length; k += 2) {
+              out.push(padR(items[k][0] ? cell(items[k][0], items[k][1], half - 1) : '', half) + (items[k + 1][0] ? cell(items[k + 1][0], items[k + 1][1], C - half) : ''));
+            }
+          } else {
+            for (var n = 0; n < Math.min(items.length, 4); n++) out.push(cell(items[n][0], items[n][1], C));
+          }
+          if (newsV && wide) {
+            var room = C - 10, nt = clean(news.title);
+            if (nt.length > room) nt = nt.slice(0, nt.lastIndexOf(' ', room - 3)) + '...';
+            out.push(cell('News', '^W' + nt, C + 2));
+          }
+          return out;
+        }
+        function pg100(d, C) {
+          var hs = houseStatus(d);
+          var outTemp = (d && d.weather && d.weather.current && typeof d.weather.current.temp === 'number') ? Math.round(d.weather.current.temp) + '\u00b0' : '--\u00b0';
+          var rainHint = '';
+          if (d && d.rain && d.rain.raining) rainHint = ', raining now';
+          else if (d && d.weather && d.weather.hourly) {
+            for (var i = 0; i < Math.min(8, d.weather.hourly.length); i++) {
+              if ((d.weather.hourly[i].pop || 0) >= 60) {
+                rainHint = ', rain ' + (d.weather.hourly[i].time || '').slice(11, 16);
+                break;
+              }
+            }
+          }
+          var pr = nextPrayer(d);
+          var summary = 'Outside ' + outTemp + rainHint + (pr ? '. Next: ' + pr.name + ' ' + pr.start : '');
+          var df1 = 'All quiet today', df2 = 'Check lamps & heating';
+          if (d && d.today && d.today.dont_forget && d.today.dont_forget.length) df1 = clean(d.today.dont_forget[0].text);
+          else if (d && d.today && d.today.today && d.today.today.length) df1 = clean(d.today.today[0].text);
+          var washer = applianceRow(d, 'wash'), dish = applianceRow(d, 'dish');
+          if (washer && washer.state === 'finished') df2 = 'Washer finished: ready to empty';
+          else if (dish && dish.state === 'finished') df2 = 'Dishwasher finished: ready';
+          else if (d && d.alerts && d.alerts.length) df2 = clean(d.alerts[0].title);
+
+          var hlCode = hs.ok ? '^G^D' : (d && d.security && d.security.siren ? '^R^F^D' : '^Y^D');
+          var rows = [
+            centerRaw('^Y' + LOGO[0], C),
+            centerRaw('^Y' + LOGO[1], C),
+            centerRaw('^Y' + LOGO[2], C),
+            RULE('B', C),
+            hlCode + trunc(hs.headline, C - 3),
+            '',
+            '^C' + trunc(summary, C - 1),
+            ''
+          ];
+          var links = [];
+          var y = rows.length + 1; // body row offset (row 0 is header)
+          if (C >= 52) {
+            // Spacious 3-column index on wide TVs / monitors
+            var grid3 = [
+              [['Today', '500'], ['House', '200'], ['Weather', '400']],
+              [['Prayer times', '160'], ['Energy', '700'], ['Travel', '430']],
+              [['News', '101'], ['Logbook', '600'], ['Football', '300']],
+              [['Fun page', '800'], ['', ''], ['', '']]
+            ];
+            for (var g3 = 0; g3 < grid3.length; g3++) {
+              rows.push(ixRow(grid3[g3], C));
+              links = links.concat(ixLinks(grid3[g3], y + g3, C));
+            }
+            rows.push('');
+            rows = rows.concat(glanceRows(d, C, true));
+          } else {
+            var grid2 = [
+              [['Today', '500'], ['House', '200']],
+              [['Prayer times', '160'], ['Energy', '700']],
+              [['Weather', '400'], ['Logbook', '600']],
+              [['Travel', '430'], ['News', '101']],
+              [['Football', '300'], ['Fun page', '800']]
+            ];
+            for (var g2 = 0; g2 < grid2.length; g2++) {
+              if (!grid2[g2]) { rows.push(''); continue; }
+              rows.push(ixRow(grid2[g2], C));
+              links = links.concat(ixLinks(grid2[g2], y + g2, C));
+            }
+            rows.push('');
+            rows = rows.concat(glanceRows(d, C, false));
+          }
+          rows.push('');
+          rows.push(RULE('B', C));
+          rows = rows.concat(bar('M', 'W', " Don't forget", C, false));
+          var dfRow1Y = rows.length + 1;
+          rows.push('^W' + padR(trunc(df1, C - 6), C - 5) + '^Y500');
+          rows.push('^W' + padR(trunc(df2, C - 6), C - 5) + '^Y200');
+          links.push({ y: dfRow1Y, x: 0, w: C, page: 500 });
+          links.push({ y: dfRow1Y + 1, x: 0, w: C, page: 200 });
+          return { subs: [rows], fast: [['Today', 500], ['House', 200], ['Weather', 400], ['Travel', 430]], links: links };
+        }
+
+        function pg101(d, C) {
+          var items = (d && d.news && d.news.news && d.news.news.items) || [];
+          var rows = title('R', 'W', ' News headlines', C).concat(['']);
+          if (!items.length) {
+            rows.push('^CLoading BBC News...');
+          } else {
+            var count = C >= 52 ? 6 : 5;
+            for (var i = 0; i < Math.min(count, items.length) && rows.length < 19; i++) {
+              var it = items[i];
+              rows.push('^Y' + (wrap(it.title, C - 1, 1)[0] || ''));
+              var sl = wrap(it.summary, C - 1, C >= 52 ? 2 : 1);
+              for (var s = 0; s < sl.length && rows.length < 20; s++) rows.push('^W' + sl[s]);
+              if (rows.length < 20) rows.push('');
+            }
+          }
+          while (rows.length < 20) rows.push('');
+          rows.push(RULE('R', C));
+          rows.push('^CLive headlines from BBC News.');
+          return { subs: [rows], fast: [['Sport', 300], ['Weather', 400], ['Travel', 430], ['Index', 100]] };
+        }
+
+        function pg150(d, C) {
+          var evs = (d && d.ring && d.ring.events) || [];
+          var dings = [];
+          for (var i = 0; i < evs.length; i++) if (evs[i].kind === 'ding') dings.push(evs[i]);
+          var lastDing = dings[0] || evs[0], prevDing = dings[1] || evs[1];
+          var drive = d && d.ring && d.ring.drive;
+          var driveStr = !drive || !drive.cars ? 'unknown' : drive.cars.length ? trunc(drive.cars.join(', '), 28) : 'nothing';
+          var rows = [''];
+          for (var b = 0; b < BELL.length; b++) rows.push(centerRaw('^Y' + BELL[b], C));
+          rows.push('');
+          var bannerMsg = (dings[0] && (nowDate().getTime() / 1000 - dings[0].at < 120)) ? "SOMEONE'S AT THE DOOR" : 'FRONT DOORBELL';
+          rows = rows.concat(bar('R', 'W', '', C, false));
+          rows.push('^R^n^W^F^D' + centerRaw(bannerMsg, C - 5));
+          rows.push('');
+          rows = rows.concat(bar('R', 'W', '', C, false));
+          rows.push('');
+          rows.push(centerRaw('^WRang at^Y ' + (lastDing ? hhmmss(lastDing.at) : '--:--:--'), C));
+          rows.push('');
+          var lastStr = prevDing ? ago(prevDing.at) + ', ' + hhmm(prevDing.at) : 'none recorded';
+          var vw = Math.max(driveStr.length, lastStr.length);
+          rows.push(centerRaw('^C' + padR('On the drive:', 14) + '^W' + padR(driveStr, vw), C));
+          rows.push(centerRaw('^C' + padR('Last ring:', 14) + '^W' + padR(lastStr, vw), C));
+          rows.push('');
+          rows.push(centerRaw('^WBack to the last page in 45 seconds.', C));
+          return { subs: [rows], fast: [['Clear', 100], ['House', 200], ['Logbook', 600], ['Index', 100]] };
+        }
+
+        function pg160(d, C) {
+          var rows = title('G', 'B', ' Prayer times', C).concat(['']);
+          var pr = d && d.prayer;
+          if (!pr || !pr.days || !pr.days.length) {
+            rows.push('^CPrayer times unavailable.');
+            return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['House', 200], ['Index', 100]] };
+          }
+          var day = pr.days[0];
+          var np = nextPrayer(d);
+          var nameW = C >= 52 ? 22 : 17;
+          var startW = C >= 52 ? 14 : 11;
+          rows.push('^C' + dayLabel(day.date));
+          rows.push('');
+          rows.push('^W' + repeat(' ', nameW + 1) + padR('Starts', startW) + 'Jamaat');
+          rows.push(RULE('G', C));
+          var list = day.prayers || [];
+          for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            var isNext = np && !np.tomorrow && np.name === p.name;
+            if (isNext) {
+              var txt = padR(p.name, nameW - 1) + padR(p.start || '', startW) + (p.jamaat || '');
+              rows = rows.concat(bar('G', 'B', txt, C, true));
+            } else {
+              rows.push('^W' + padR(p.name, nameW) + '^Y' + padR(p.start || '', startW) + '^W' + (p.jamaat || ''));
+            }
+          }
+          rows.push(RULE('G', C));
+          rows.push('');
+          if (np) {
+            var cd = np.mins !== null ? (' in ' + fmtDuration(np.mins)) : (' at ' + np.start);
+            rows.push('^C^D' + trunc(np.name + cd, C - 2));
+            rows.push('');
+          }
+          rows.push('');
+          var tomFajr = '';
+          if (pr.days[1] && pr.days[1].prayers) {
+            for (var k = 0; k < pr.days[1].prayers.length; k++) {
+              if (pr.days[1].prayers[k].id === 'fajr') tomFajr = pr.days[1].prayers[k].start;
+            }
+          }
+          if (tomFajr) rows.push('^WTomorrow:^Y Fajr ' + tomFajr + (pr.jumuah && pr.jumuah.length && C >= 52 ? '     ^WJumu\'ah:^Y ' + pr.jumuah.join('  ') : ''));
+          if (pr.jumuah && pr.jumuah.length && C < 52) rows.push("^WJumu'ah:^Y  " + pr.jumuah.join('  '));
+          return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['House', 200], ['Index', 100]] };
+        }
+
+        function pg200(d, C) {
+          var hs = houseStatus(d);
+          var z = (d && d.hive && d.hive[0]) || null;
+          var tempIn = (z && typeof z.current === 'number') ? z.current.toFixed(1) + '\u00b0' : '--\u00b0';
+          var tempOut = (d && d.weather && d.weather.current && typeof d.weather.current.temp === 'number') ? d.weather.current.temp.toFixed(1) + '\u00b0' : '--\u00b0';
+          var heatStr = z ? (z.heating ? 'On, ' + Math.round(z.target || 0) + '\u00b0' : (z.mode === 'OFF' ? 'Off' : Math.round(z.target || 0) + '\u00b0')) : '--';
+          var w = applianceRow(d, 'wash');
+          var wStr = w ? (w.state === 'running' ? 'Running' : w.state === 'finished' ? 'Finished' : 'Idle') : 'Idle';
+          var rms = gatherRooms(d);
+
+          var statusLines = [
+            hs.ok ? '^CALL WELL' : '^RCHECK HOUSE',
+            '',
+            '^WAlarm^' + hs.fg + ' ' + hs.label,
+            '^WDoors^G ' + (d && d.security && d.security.pending ? 'Alert' : 'Shut'),
+            '^WInside^Y ' + tempIn,
+            '^WOutside^C ' + tempOut,
+            '^WHeating^' + (z && z.heating ? 'Y ' : 'G ') + heatStr,
+            '^WWasher^' + (w && w.state === 'running' ? 'Y ' : 'G ') + wStr,
+            ''
+          ];
+          var rows = title('B', 'Y', ' The house', C).concat(['']);
+
+          if (C >= 56) {
+            // Wide side-by-side: House graphic + status on left, Rooms table on right!
+            var leftLines = [];
+            for (var i = 0; i < HOUSE.length; i++) leftLines.push(HOUSE[i]);
+            leftLines.push('');
+            for (var s = 0; s < statusLines.length; s++) leftLines.push(statusLines[s]);
+
+            var nameW = C >= 64 ? 16 : 13;
+            var rightLines = [roomHead(nameW), RULE('B', C - 22)];
+            for (var r = 0; r < Math.min(11, rms.length); r++) {
+              rightLines.push(roomLine(rms[r].name, rms[r].t, rms[r].h, roomLampOn(d, rms[r].name), nameW, C < 62));
+            }
+            var people = (d && d.people) || [];
+            if (people.length) {
+              rightLines.push('');
+              rightLines.push('^YWHO IS HOME');
+              var who = [];
+              for (var p = 0; p < people.length; p++) {
+                var pp = people[p];
+                who.push((pp.home ? '^G' : '^R') + pp.name + (pp.room ? '^C(' + trunc(pp.room, 6) + ')' : ''));
+              }
+              rightLines.push(who.slice(0, 3).join('^W  '));
+              if (who.length > 3) rightLines.push(who.slice(3, 6).join('^W  '));
+            }
+            rows = rows.concat(joinCols(leftLines, rightLines, 20, '  ', Math.max(leftLines.length, rightLines.length)));
+          } else {
+            for (var hi = 0; hi < HOUSE.length; hi++) {
+              rows.push(padR(HOUSE[hi], 21) + (statusLines[hi] || ''));
+            }
+            rows.push('');
+            var nW = C >= 48 ? 19 : 15;
+            rows.push(roomHead(nW));
+            for (var k = 0; k < Math.min(7, rms.length); k++) {
+              rows.push(roomLine(rms[k].name, rms[k].t, rms[k].h, roomLampOn(d, rms[k].name), nW, false));
+            }
+          }
+          return { subs: [rows], fast: [['Energy', 700], ['Logbook', 600], ['Weather', 400], ['Index', 100]] };
+        }
+
+        function pg300(d, C) {
+          var rows = title('G', 'B', ' Football', C).concat(['']);
+          var fb = d && d.football;
+          if (!fb) {
+            rows.push('^CFootball data unavailable.');
+            return { subs: [rows], fast: [['News', 101], ['Today', 500], ['Weather', 400], ['Index', 100]] };
+          }
+          var recent = (fb.live && fb.live.length) ? fb.live : (fb.results || []);
+          var tbl = (fb.table && fb.table.rows) || [];
+          if (C >= 60) {
+            var left = ['^Y' + ((fb.live && fb.live.length) ? 'LIVE NOW' : 'LATEST RESULTS'), RULE('G', 28)];
+            for (var i = 0; i < Math.min(7, recent.length); i++) {
+              var m = recent[i];
+              var hs = (m.score && m.score.home !== null) ? m.score.home : '-';
+              var as = (m.score && m.score.away !== null) ? m.score.away : '-';
+              left.push('^W' + padR(trunc(m.home_tla || m.home, 10), 11) + '^C' + hs + ' ' + as + ' ^W' + trunc(m.away_tla || m.away, 10));
+            }
+            if (fb.fixtures && fb.fixtures.length) {
+              left.push('');
+              left.push('^CCOMING UP');
+              for (var fx = 0; fx < Math.min(5, fb.fixtures.length); fx++) {
+                var fm = fb.fixtures[fx];
+                left.push('^W' + padR(trunc((fm.home_tla || fm.home) + ' v ' + (fm.away_tla || fm.away), 18), 19) + '^Y' + hhmmFromIso(fm.utc));
+              }
+            }
+            var rW = C - 30;
+            var right = ['^YTABLE            P   GD  Pts', RULE('G', Math.min(30, rW))];
+            for (var t = 0; t < Math.min(14, tbl.length); t++) {
+              var r = tbl[t];
+              var ars = String(r.team || '').indexOf('Arsenal') >= 0;
+              var gd = r.gd > 0 ? '+' + r.gd : String(r.gd);
+              right.push((r.pos <= 4 ? '^G' : '^W') + padL(r.pos, 2) + ' ' + (ars ? '^Y' : '^W') + padR(trunc(r.team || r.tla, 14), 14) + padL(r.played, 2) + ' ' + padL(gd, 4) + ' ^Y' + padL(r.points, 3));
+            }
+            rows = rows.concat(joinCols(left, right, 28, '  ', Math.max(left.length, right.length)));
+          } else {
+            rows.push('^Y' + ((fb.live && fb.live.length) ? 'LIVE NOW' : 'LATEST RESULTS'));
+            for (var ri = 0; ri < Math.min(4, recent.length); ri++) {
+              var rm = recent[ri];
+              var rhs = (rm.score && rm.score.home !== null) ? rm.score.home : '-';
+              var ras = (rm.score && rm.score.away !== null) ? rm.score.away : '-';
+              rows.push('^W' + padR(trunc(rm.home || rm.home_tla, 14), 15) + '^C' + rhs + ' ' + ras + '  ^W' + trunc(rm.away || rm.away_tla, 14));
+            }
+            rows.push('');
+            rows.push('^YTABLE            P   GD  Pts');
+            rows.push(RULE('G', C));
+            for (var ti = 0; ti < Math.min(8, tbl.length); ti++) {
+              var tr = tbl[ti];
+              var isA = String(tr.team || '').indexOf('Arsenal') >= 0;
+              var gd2 = tr.gd > 0 ? '+' + tr.gd : String(tr.gd);
+              rows.push((tr.pos <= 4 ? '^G' : '^W') + padL(tr.pos, 2) + ' ' + (isA ? '^Y' : '^W') + padR(trunc(tr.team || tr.tla, 14), 14) + padL(tr.played, 2) + ' ' + padL(gd2, 4) + '  ^Y' + padL(tr.points, 3));
+            }
+            rows.push(RULE('G', C));
+            if (fb.fixtures && fb.fixtures.length) {
+              var nfx = fb.fixtures[0];
+              rows.push('^CNEXT^W ' + trunc((nfx.home_tla || nfx.home) + ' v ' + (nfx.away_tla || nfx.away), 20) + '^Y ' + padL(hhmmFromIso(nfx.utc), 7));
+            }
+          }
+          return { subs: [rows], fast: [['News', 101], ['Today', 500], ['Weather', 400], ['Index', 100]] };
+        }
+
+        function pg400(d, C) {
+          var rows = title('B', 'C', ' Weather', C).concat(['']);
+          var w = d && d.weather;
+          var cur = w && w.current;
+          var todayD = w && w.daily && w.daily[0];
+          var hrs = (w && w.hourly) || [];
+          var sideW = C - 16;
+          var side = [
+            '^CTODAY  ^W' + trunc((d && d.location) || 'Home', sideW - 8),
+            '',
+            '^W' + (cur ? wmo(cur.code) + ', wind ' + cur.wind + ' mph, hum ' + cur.humidity + '%' : 'Loading forecast...'),
+            '',
+            '^WNow^Y ' + (cur ? Math.round(cur.temp) + '\u00b0' : '--') + '   ^WFeels^Y ' + (cur ? Math.round(cur.feels_like) + '\u00b0' : '--'),
+            '^WHigh^Y ' + (todayD ? Math.round(todayD.high) + '\u00b0' : '--') + '   ^WLow^C ' + (todayD ? Math.round(todayD.low) + '\u00b0' : '--'),
+            ''
+          ];
+          var hrCount = C >= 52 ? 6 : 4;
+          for (var h = 0; h < hrCount; h++) {
+            if (hrs[h]) {
+              var extra = C >= 52 ? (' ^W' + padL(Math.round(hrs[h].temp) + '\u00b0', 4)) : '';
+              side.push('^Y' + (hrs[h].time || '').slice(11, 16) + '^W ' + padR(wmo(hrs[h].code), C >= 52 ? 12 : 9) + extra + ' ^C' + padL((hrs[h].pop || 0) + '%', 3));
+            }
+          }
+          side.push('');
+          var sunLine = '^WSunset^Y ' + (w && w.today && w.today.sunset ? w.today.sunset.slice(11, 16) : '--:--');
+          if (C >= 50 && w && w.today && w.today.sunrise) sunLine = '^WSunrise^Y ' + w.today.sunrise.slice(11, 16) + '  ' + sunLine;
+          side.push(sunLine);
+          if (todayD && todayD.low <= 0) {
+            side.push('^R^FFrost tonight^S  ^WScrape car early');
+          } else if (d && d.rain && d.rain.raining) {
+            side.push('^C^FRaining now^S  ^WBring washing in');
+          } else if (d && d.rain) {
+            side.push('^GRain sensor: dry');
+          }
+          for (var i = 0; i < MAP.length; i++) {
+            rows.push('^G' + MAP[i] + ' ' + (side[i] || ''));
+          }
+          rows.push('');
+          for (var di = 1; di <= (C >= 52 ? 3 : 2); di++) {
+            if (w && w.daily && w.daily[di]) {
+              var dd = w.daily[di];
+              var lbl = di === 1 ? 'Tomorrow' : shortDayName(dd.date);
+              if (C >= 52) rows.push('^Y' + padR(lbl, 9) + '^W' + padR(trunc(wmo(dd.code), 13), 13) + ' rain ' + padL((dd.pop || 0) + '%', 4) + '  High ^Y' + Math.round(dd.high) + '\u00b0 ^CLow ' + Math.round(dd.low) + '\u00b0');
+              else rows.push('^Y' + padR(lbl, 9) + '^W' + padR(trunc(wmo(dd.code), 9), 9) + padL((dd.pop || 0) + '%', 5) + ' ^Y' + Math.round(dd.high) + '\u00b0^C/' + Math.round(dd.low) + '\u00b0');
+            }
+          }
+          return { subs: [rows], fast: [['Today', 500], ['Travel', 430], ['House', 200], ['Index', 100]] };
+        }
+
+        function pg430(d, C) {
+          var rows = title('Y', 'B', ' Travel', C).concat(['']);
+          var tr = d && d.travel;
+          if (!tr) {
+            rows.push('^CTravel data unavailable.');
+            return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['News', 101], ['Index', 100]] };
+          }
+          var sorted = (tr.tube || []).slice().sort(function (a, b) {
+            return (a.level === 'good' ? 1 : 0) - (b.level === 'good' ? 1 : 0);
+          });
+          var deps = (tr.rail && tr.rail.departures) || [];
+          var rlines = (tr.rail && tr.rail.lines) || [];
+          var stops = tr.buses || [];
+          var nowS = nowDate().getTime() / 1000;
+
+          if (C >= 58) {
+            var left = ['^CTUBE STATUS', RULE('Y', 28)];
+            for (var i = 0; i < Math.min(11, sorted.length); i++) {
+              var l = sorted[i];
+              var stC = l.level === 'good' ? '^G' : l.level === 'minor' ? '^Y^F' : '^R^F';
+              left.push('^W' + padR(trunc(l.name, 14), 15) + stC + trunc(l.status || '', 12));
+            }
+            var rW = C - 30;
+            var right = ['^CTRAINS (' + ((tr.rail && tr.rail.station) || 'Local') + ')', RULE('Y', rW)];
+            if (deps.length) {
+              for (var dr = 0; dr < Math.min(4, deps.length); dr++) {
+                var dp = deps[dr];
+                right.push('^Y' + padR(dp.due || '--:--', 6) + '^W' + padR(trunc(dp.destination, rW - 15), rW - 14) + (dp.cancelled ? '^RCanc' : '^GOn time'));
+              }
+            } else {
+              for (var rl = 0; rl < Math.min(2, rlines.length); rl++) {
+                right.push('^W' + padR(trunc(rlines[rl].name, rW - 14), rW - 13) + (rlines[rl].level === 'good' ? '^G' : '^Y') + trunc(rlines[rl].status, 12));
+              }
+            }
+            right.push('');
+            right.push('^CLOCAL BUSES');
+            var shown = 0;
+            for (var sb = 0; sb < stops.length && shown < 5; sb++) {
+              var rts = stops[sb].routes || [];
+              for (var rb = 0; rb < rts.length && shown < 5; rb++) {
+                var x = rts[rb];
+                var mins = x.at && x.at.length ? Math.max(0, Math.round((x.at[0] - nowS) / 60)) : null;
+                right.push('^Y' + padL(x.route, 3) + ' ^W' + padR(trunc(x.destination || stops[sb].name, rW - 12), rW - 11) + '^G' + padL(mins === null ? '' : (mins === 0 ? 'due' : mins + 'm'), 4));
+                shown++;
+              }
+            }
+            if (!shown) right.push('^WNo buses due in 30 min');
+            rows = rows.concat(joinCols(left, right, 28, '  ', Math.max(left.length, right.length)));
+            rows.push('');
+          } else {
+            rows.push('^CTUBE');
+            for (var j = 0; j < Math.min(5, sorted.length); j++) {
+              var tl = sorted[j];
+              var tc = tl.level === 'good' ? '^G' : tl.level === 'minor' ? '^Y^F' : '^R^F';
+              rows.push('^W' + padR(trunc(tl.name, 19), 20) + tc + trunc(tl.status || '', 17));
+            }
+            rows.push('');
+            rows.push('^CTRAINS');
+            if (deps.length) {
+              for (var r2 = 0; r2 < Math.min(3, deps.length); r2++) {
+                var d2 = deps[r2];
+                rows.push('^Y' + padR(d2.due || '--:--', 6) + '^W' + padR(trunc(d2.destination, 16), 17) + 'Pl ' + padR(d2.platform || '-', 3) + (d2.cancelled ? '^RCanc' : '^GOn time'));
+              }
+            } else {
+              for (var rl2 = 0; rl2 < Math.min(2, rlines.length); rl2++) {
+                rows.push('^W' + padR(trunc(rlines[rl2].name, 19), 20) + (rlines[rl2].level === 'good' ? '^G' : '^Y') + trunc(rlines[rl2].status, 17));
+              }
+            }
+            rows.push('');
+            rows.push('^CBUSES');
+            var shownB = 0;
+            for (var s2 = 0; s2 < stops.length && shownB < 4; s2++) {
+              var routes2 = stops[s2].routes || [];
+              for (var rt2 = 0; rt2 < routes2.length && shownB < 4; rt2++) {
+                var x2 = routes2[rt2];
+                var m2 = x2.at && x2.at.length ? Math.max(0, Math.round((x2.at[0] - nowS) / 60)) : null;
+                rows.push('^Y' + padL(x2.route, 3) + ' ^W' + padR(trunc(x2.destination || stops[s2].name, C - 14), C - 13) + '^G' + padL(m2 === null ? '' : (m2 === 0 ? 'due' : m2 + ' min'), 7));
+                shownB++;
+              }
+            }
+            if (!shownB) rows.push('^WNo buses due in 30 min');
+            rows.push('');
+          }
+          if (tr.trips && tr.trips.length) {
+            var tp = tr.trips[0];
+            rows = rows.concat(bar('Y', 'B', ' Leave by ' + hhmmFromIso(tp.leave_by) + ' for ' + clean(tp.title), C, false));
+          } else if (tr.road_news && tr.road_news.length) {
+            rows = rows.concat(bar('Y', 'B', ' ' + (tr.road_news[0].road || 'Road') + ': ' + clean(tr.road_news[0].summary || ''), C, false));
+          }
+          return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['News', 101], ['Index', 100]] };
+        }
+
+        function pg500(d, C) {
+          var td = d && d.today;
+          var rows = title('M', 'W', ' Today', C).concat(['']);
+          if (!td) {
+            rows.push('^CToday summary unavailable.');
+            return { subs: [rows], fast: [['Travel', 430], ['Weather', 400], ['Prayer', 160], ['Index', 100]] };
+          }
+          rows.push('^C' + dayLabel(td.day || (d && d.local_date) || ''));
+          rows.push('');
+          var evs = td.today || [], df = td.dont_forget || [];
+
+          if (C >= 58) {
+            var half = Math.floor((C - 2) / 2);
+            var left = bar('B', 'Y', ' Events', half, false);
+            if (!evs.length) left.push('^GNothing scheduled.');
+            for (var i = 0; i < Math.min(10, evs.length); i++) {
+              var wl = wrap(evs[i].text, half - 3, 2);
+              for (var wli = 0; wli < wl.length; wli++) left.push((wli === 0 ? '^Y\u25cf ^W' : '  ^W') + wl[wli]);
+            }
+            var right = bar('M', 'W', " Don't forget", C - half - 2, false);
+            if (!df.length) right.push('^WNothing extra noted.');
+            for (var j = 0; j < Math.min(6, df.length); j++) {
+              right.push('^Y\u25cf ^W' + trunc(df[j].text, C - half - 5));
+            }
+            if (td.parcels && td.parcels.length) {
+              right.push('');
+              right = right.concat(bar('B', 'Y', ' Deliveries', C - half - 2, false));
+              for (var p = 0; p < Math.min(2, td.parcels.length); p++) right.push('^W' + trunc(td.parcels[p].text || td.parcels[p].shop || 'Parcel', C - half - 3));
+            }
+            if (td.clashes && td.clashes.length) {
+              right.push('');
+              right = right.concat(bar('R', 'W', ' Clash', C - half - 2, false));
+              var clw = wrap(td.clashes[0].text || 'Overlapping events', C - half - 3, 2);
+              for (var cw = 0; cw < clw.length; cw++) right.push('^W' + clw[cw]);
+            }
+            rows = rows.concat(joinCols(left, right, half, '  ', Math.max(left.length, right.length)));
+          } else {
+            if (!evs.length) rows.push('^GNothing scheduled.');
+            for (var ei = 0; ei < Math.min(5, evs.length); ei++) rows.push('^Y\u25cf ^W' + trunc(evs[ei].text, C - 3));
+            rows.push('');
+            rows = rows.concat(bar('M', 'W', " Don't forget", C, false));
+            if (!df.length) rows.push('^WNothing extra noted.');
+            for (var di = 0; di < Math.min(4, df.length); di++) rows.push('^Y\u25cf^W' + trunc(df[di].text, C - 2));
+            rows.push('');
+            if (td.parcels && td.parcels.length) {
+              rows = rows.concat(bar('B', 'Y', ' Deliveries', C, false));
+              for (var pi = 0; pi < Math.min(2, td.parcels.length); pi++) rows.push('^W' + trunc(td.parcels[pi].text || td.parcels[pi].shop || 'Parcel', C - 1));
+              rows.push('');
+            }
+            if (td.clashes && td.clashes.length) {
+              rows = rows.concat(bar('R', 'W', ' Clash', C, false));
+              var cl = wrap(td.clashes[0].text || 'Overlapping events', C - 1, 2);
+              for (var c = 0; c < cl.length; c++) rows.push('^W' + cl[c]);
+            }
+          }
+          return { subs: [rows], fast: [['Travel', 430], ['Weather', 400], ['Prayer', 160], ['Index', 100]] };
+        }
+
+        function pg600(d, C) {
+          var entries = [];
+          var lb = (d && d.logbook) || [];
+          if (lb.length) {
+            for (var i = 0; i < lb.length; i++) entries.push({ t: lb[i].t, text: lb[i].text, cat: lb[i].cat, icon: lb[i].icon });
+          } else {
+            var st = ((d && d.stream) || []).slice().reverse();
+            for (var s = 0; s < st.length; s++) {
+              if (st[s].kind === 'DATE') continue;
+              entries.push({ t: st[s].t, text: st[s].text, cat: st[s].kind, icon: st[s].level });
+            }
+          }
+          var per = 12;
+          var subCount = Math.max(1, Math.min(2, Math.ceil(entries.length / per)));
+          var hs = houseStatus(d);
+          var dryStr = (d && d.rain && d.rain.raining) ? 'Raining' : 'Dry';
+          var subs = [];
+          for (var sub = 0; sub < subCount; sub++) {
+            var rows = barSplit('C', 'B', ' Logbook', (sub + 1) + '/' + subCount + ' ', C, true).concat(['']);
+            var slice = entries.slice(sub * per, (sub + 1) * per);
+            if (!slice.length) rows.push('^CNo events logged yet.');
+            for (var k = 0; k < slice.length; k++) {
+              var e = slice[k], c = '^W', tx = clean(e.text);
+              if (e.cat === 'warnings' || e.icon === 'warn' || e.icon === 'alert' || tx.indexOf('WARNING') === 0 || tx.indexOf('ALERT') === 0) c = '^R';
+              else if (e.cat === 'heating' || e.icon === 'flame' || e.icon === 'flame-off') c = '^G';
+              else if (e.cat === 'appliances' || e.icon === 'rain' || e.icon === 'rain-off') c = '^C';
+              else if (e.cat === 'prayer' || e.cat === 'PRAYER') c = '^M';
+              rows.push('^Y' + hhmm(e.t) + ' ' + c + trunc(tx, C - 7));
+            }
+            while (rows.length < 16) rows.push('');
+            rows.push(RULE('C', C));
+            rows.push('^WNow^' + hs.fg + ' Alarm ' + hs.label + '^W  ' + dryStr);
+            rows.push('');
+            rows.push(sub + 1 < subCount ? '^CMore follows >>' : '^CBack to page 1 shortly');
+            subs.push(rows);
+          }
+          return { subs: subs, fast: [['House', 200], ['Energy', 700], ['Today', 500], ['Index', 100]] };
+        }
+
+        function pg700(d, C) {
+          var rows = title('Y', 'B', ' Energy', C).concat(['']);
+          var fuels = (d && d.energy && d.energy.fuels) || [];
+          var elec = null;
+          for (var i = 0; i < fuels.length; i++) if (fuels[i].fuel === 'electricity') elec = fuels[i];
+          var days = (elec && elec.days) || [];
+          if (!days.length) {
+            rows.push('^CNo Octopus electricity data yet.');
+            return { subs: [rows], fast: [['House', 200], ['Logbook', 600], ['Weather', 400], ['Index', 100]] };
+          }
+          rows.push('^CElectricity, last ' + days.length + ' days (kWh a day)');
+          rows.push('');
+          var maxV = 1, peak = days[0], totK = 0, totP = 0;
+          for (var k = 0; k < days.length; k++) {
+            var kv = days[k].kwh || 0;
+            totK += kv;
+            totP += days[k].cost || 0;
+            if (kv > maxV) { maxV = kv; peak = days[k]; }
+          }
+          var scaleMax = Math.ceil(maxV / 5) * 5;
+          if (scaleMax < 5) scaleMax = 5;
+          // Stretch bar widths neatly across C columns!
+          var slotW = Math.max(5, Math.floor((C - 4) / days.length));
+          var barW = slotW - 1;
+          for (var r = 9; r >= 0; r--) {
+            var y = r * 3;
+            var line = (r % 3 === 0) ? '^W' + padL(Math.round((r / 9) * scaleMax), 2) : '^W  ';
+            for (var c = 0; c < days.length; c++) {
+              var v = days[c].kwh || 0;
+              var h = Math.round((v / scaleMax) * 27) - y;
+              var ch = h >= 3 ? '\u2588' : h === 2 ? '\ud83e\udf39' : h === 1 ? '\ud83e\udf2d' : ' ';
+              line += (v >= peak.kwh - 0.05 ? '^R' : '^Y') + repeat(ch, barW);
+            }
+            rows.push(line);
+          }
+          var lbls = '^W   ';
+          for (var dIdx = 0; dIdx < days.length; dIdx++) {
+            var nm = shortDayName(days[dIdx].date);
+            var padLeft = Math.floor((slotW - nm.length) / 2);
+            lbls += repeat(' ', padLeft) + nm + repeat(' ', slotW - padLeft - nm.length);
+          }
+          rows.push(lbls);
+          rows.push('');
+          rows.push('^WWeek   ^Y' + totK.toFixed(1) + ' kWh  ^W\u00a3' + (totP / 100).toFixed(2));
+          rows.push('^R' + shortDayName(peak.date) + '^W was highest at ' + (peak.kwh || 0).toFixed(1) + ' kWh');
+          rows.push('');
+          var ws = (d && d.week_stats) || {};
+          var runs = ws.runs || {}, appLine = [];
+          for (var name in runs) {
+            if (Object.prototype.hasOwnProperty.call(runs, name)) {
+              appLine.push('^W' + trunc(name, 12) + '^C ' + runs[name] + ' run' + (runs[name] === 1 ? '' : 's'));
+            }
+          }
+          if (appLine.length) rows.push(appLine.slice(0, 3).join('  '));
+          if (typeof ws.heating_h === 'number') rows.push('^WHeating on^C ' + ws.heating_h.toFixed(1) + ' hours');
+          return { subs: [rows], fast: [['House', 200], ['Logbook', 600], ['Weather', 400], ['Index', 100]] };
+        }
+
+        function pg800(C) {
+          var idx = Math.floor(nowDate().getTime() / 86400000) % FUN.length;
+          var f = FUN[idx];
+          var rows = title('M', 'W', ' Fun page', C).concat([
+            '',
+            '^C^D' + f.j1, '',
+            '^C^D' + f.j2, '', '',
+            '^O^Y^D' + f.a, '',
+            RULE('M', C),
+            '^GQUIZ',
+            '^W1. ' + f.q[0][0],
+            '^O^Y   ' + f.q[0][1],
+            '^W2. ' + f.q[1][0],
+            '^O^Y   ' + f.q[1][1],
+            '^W3. ' + f.q[2][0],
+            '^O^Y   ' + f.q[2][1],
+            ''
+          ]);
+          rows = rows.concat(bar('M', 'W', ' Press REVEAL for the answers', C, false));
+          rows.push('');
+          rows.push('^CA new one every morning');
+          return { subs: [rows], fast: [['Today', 500], ['Football', 300], ['Weather', 400], ['Index', 100]] };
+        }
+
+        // --- Control-code parser (parameterised by COLS) ----------------------
+        // A row a cell or two too long (a colour code takes a cell too) gives up padding, widest
+        // gap first, so what's at the right-hand end (page numbers, times, figures) isn't cut off.
+        function fitRow(line, C) {
+          var over = cpLen(line) - C;
+          if (over <= 0) return line;
+          var tok = [];
+          var src = Array.from ? Array.from(line) : line.split('');
+          for (var i = 0; i < src.length; i++) {
+            if (src[i] === '^' && i + 1 < src.length) { tok.push(src[i] + src[++i]); } else tok.push(src[i]);
+          }
+          while (over > 0) {
+            var best = -1, bestLen = 1, run = 0;
+            for (var j = 0; j < tok.length; j++) {
+              if (tok[j] === ' ') {
+                run++;
+                if (run > bestLen) { bestLen = run; best = j; }
+              } else run = 0;
+            }
+            if (best < 0) break; // no padding left: the end gets cut, as before
+            tok.splice(best, 1);
+            over--;
+          }
+          return tok.join('');
+        }
+        function parse(line, C) {
+          line = fitRow(line, C);
+          var cells = [];
+          var fg = 'W', bg = null, d = false, f = false, o = false;
+          var src = Array.from ? Array.from(line) : line.split('');
+          for (var i = 0; i < src.length; i++) {
+            var t = src[i];
+            if (t === '^' && i + 1 < src.length) {
+              var c = src[++i];
+              t = ' ';
+              if (COL[c]) fg = c;
+              else if (c === 'n') bg = fg;
+              else if (c === 'k') bg = null;
+              else if (c === 'D') d = true;
+              else if (c === 'F') f = true;
+              else if (c === 'S') f = false;
+              else if (c === 'O') o = true;
+            }
+            cells.push({ t: t, fg: fg, bg: bg, d: d, f: f, o: o });
+          }
+          while (cells.length < C) cells.push({ t: ' ', fg: fg, bg: bg, d: d, f: f, o: o });
+          return cells.slice(0, C);
+        }
+
+        var MOSAIC_RE = /[\u{1fb00}-\u{1fb3b}\u2588\u258c\u2590]/u;
+
+        function render() {
+          var C = state.cols;
+          var no = String(state.page);
+          var pg = buildPage(no, state.data, C);
+          var body = pg.subs[state.sub % pg.subs.length];
+          var now = nowDate();
+          var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          var mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          var dateStr = days[now.getDay()] + ' ' + pad2(now.getDate()) + ' ' + mons[now.getMonth()];
+          var clock = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + '/' + pad2(now.getSeconds());
+          var pDisp = state.held ? 'HLD' : (state.entry || no);
+          // Header: left = P100  HOUSEFAX  100, right = date + clock, padded cleanly to C cols
+          var hLeft = '^WP' + pDisp + ' ^GHOUSEFAX^W' + (state.seek || no);
+          var hRight = '^Y' + dateStr + '^W ' + clock;
+          var hGap = Math.max(0, C - cpLen(hLeft) - cpLen(hRight));
+          var head = hLeft + repeat(' ', hGap) + hRight;
+
+          // Fastext links spread evenly across C columns
+          var fSlot = Math.floor(C / 4);
+          var fastRow = '';
+          for (var fi = 0; fi < 4; fi++) {
+            var w = fi === 3 ? (C - fSlot * 3) : fSlot;
+            fastRow += '^' + 'RGYC'.charAt(fi) + padR(pg.fast[fi][0], w - 1);
+          }
+
+          var rows = [head].concat(body);
+          while (rows.length < 24) rows.push('');
+          rows[24] = fastRow;
+
+          var off = (now.getSeconds() % 2 === 1) && !(stillMedia && stillMedia.matches);
+          var html = '';
+          var skip = false;
+          for (var y = 0; y < 25; y++) {
+            if (skip) { skip = false; continue; }
+            var line = rows[y];
+            if (!line) continue;
+            var cells = parse(line, C);
+            var dh = false;
+            for (var dc = 0; dc < C; dc++) if (cells[dc].d) { dh = true; break; }
+            skip = dh;
+            var x = 0;
+            while (x < C) {
+              var a = cells[x];
+              var e = x + 1;
+              while (e < C && cells[e].fg === a.fg && cells[e].bg === a.bg && cells[e].d === a.d && cells[e].f === a.f && cells[e].o === a.o) e++;
+              var t = '';
+              for (var k = x; k < e; k++) t += cells[k].t;
+              if (a.bg || t.trim()) {
+                var hide = (a.o && !state.reveal) || (a.f && off);
+                var wpx = (e - x) * 18 + (a.bg && e < C ? 1 : 0);
+                var bgCol = a.bg ? COL[a.bg] : 'transparent';
+                var stroke = '';
+                try {
+                  if (MOSAIC_RE.test(t)) stroke = ';-webkit-text-stroke:0.8px ' + COL[a.fg];
+                } catch (err) {}
+                var escT = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                html += '<div class="run" style="left:' + (x * 18) + 'px;top:' + (y * 30) + 'px;width:' + wpx + 'px;height:' + (dh ? 60 : 30) + 'px;color:' + COL[a.fg] + ';background:' + bgCol + '">';
+                html += '<div class="txt" style="transform:' + (a.d ? 'scaleY(2)' : 'none') + ';visibility:' + (hide ? 'hidden' : 'visible') + stroke + '">' + escT + '</div></div>';
+              }
+              x = e;
+            }
+          }
+          $('runs').innerHTML = html;
+
+          // Hotspots matched to dynamic C columns
+          var hsHtml = '';
+          hsHtml += '<button style="left:0;top:0;width:90px;height:30px" data-act="remote" aria-label="Open remote"></button>';
+          hsHtml += '<button style="left:90px;top:0;width:234px;height:30px" data-pg="100" aria-label="Index P100"></button>';
+          if (pg.links) {
+            for (var li = 0; li < pg.links.length; li++) {
+              var lk = pg.links[li];
+              hsHtml += '<button style="left:' + (lk.x * 18) + 'px;top:' + (lk.y * 30) + 'px;width:' + (lk.w * 18) + 'px;height:30px" data-pg="' + lk.page + '" aria-label="Page ' + lk.page + '"></button>';
+            }
+          }
+          for (var fj = 0; fj < 4; fj++) {
+            var fw = (fj === 3 ? (C - fSlot * 3) : fSlot) * 18;
+            hsHtml += '<button style="left:' + (fj * fSlot * 18) + 'px;top:720px;width:' + fw + 'px;height:30px" data-pg="' + pg.fast[fj][1] + '" aria-label="' + pg.fast[fj][0] + '"></button>';
+          }
+          $('hotspots').innerHTML = hsHtml;
+
+          var hr = now.getHours();
+          var alarmOn = state.data && state.data.security && state.data.security.siren;
+          document.body.classList.toggle('night', (hr >= 23 || hr < 6) && !alarmOn);
+          document.body.classList.toggle('no-crt', !state.crt);
+          $('app').classList.toggle('remote-open', state.remoteOpen);
+          syncRemote();
+        }
+
+        function syncRemote() {
+          $('rm-reveal').className = 'rm-btn sm' + (state.reveal ? ' on' : '');
+          $('rm-hold').className = 'rm-btn sm' + (state.held ? ' on' : '');
+          $('rm-fit').textContent = state.wideMode ? 'Wide' : '40 col';
+          $('rm-fit').className = 'rm-btn sm' + (state.wideMode ? ' on' : '');
+          $('rm-crt').className = 'rm-btn sm' + (state.crt ? ' on' : '');
+          $('rm-note').textContent = state.failing > 2 ? 'No link to dashboard server.' : 'Live house data (' + state.cols + ' cols). Try 100, 200, 400 or 800.';
+        }
+
+        // Fit the 25-row page to the screen with one even scale (letters keep Bedstead's own shape,
+        // never stretched). A wider screen gets more columns (40 to 80) rather than wider letters;
+        // what's left over is a thin black border, the page centred in it. ?fit=1 keeps 40 columns.
+        function layout() {
+          var wrap = $('screen-wrap');
+          var vw = wrap.clientWidth || window.innerWidth || 1024;
+          var vh = wrap.clientHeight || window.innerHeight || 768;
+          var cols = 40;
+          if (state.wideMode) {
+            cols = Math.max(40, Math.min(80, Math.floor((vw / vh) * (750 / 18))));
+          }
+          var s = Math.min(vw / (cols * 18), vh / 750);
+          var sx = s, sy = s;
+
+          var box = $('screen-box');
+          box.style.width = (cols * 18) + 'px';
+          box.style.height = '750px';
+          box.style.transform = 'scale(' + sx + ',' + sy + ')';
+          box.style.webkitTransform = 'scale(' + sx + ',' + sy + ')';
+
+          if (cols !== state.cols) {
+            state.cols = cols;
+            render();
+          } else {
+            syncRemote();
+          }
+        }
+        window.addEventListener('resize', layout);
+
+        // --- Navigation --------------------------------------------------------
+        function go(n, instant, auto) {
+          if (!auto) touchedAt = Date.now();
+          if (n === 150 && state.page !== 150) state.prev = state.page;
+          clearInterval(huntTimer);
+          clearTimeout(backTimer);
+          function show() {
+            clearInterval(huntTimer);
+            if (LINKS[n]) {
+              state.page = n;
+              pageAt = Date.now();
+              state.entry = '';
+              state.seek = '';
+              state.reveal = false;
+              state.sub = 0;
+              render();
+              if (n === 150) backTimer = setTimeout(function () { go(state.prev || 100, true); }, 45000);
+            } else {
+              state.entry = String(n);
+              state.seek = '---';
+              render();
+              backTimer = setTimeout(function () { state.entry = ''; state.seek = ''; render(); }, 1500);
+            }
+          }
+          var reduced = stillMedia && stillMedia.matches;
+          if (instant || reduced || !state.wait) { show(); return; }
+          var i = 0, from = n - 9;
+          state.entry = String(n);
+          state.seek = String(Math.max(100, from));
+          render();
+          huntTimer = setInterval(function () {
+            i++;
+            if (i > 9) show();
+            else { state.seek = String(Math.max(100, from + i)); render(); }
+          }, 90);
+        }
+
+        function press(d) {
+          touchedAt = Date.now();
+          var cur = /-/.test(state.entry) ? state.entry.replace(/-/g, '') : '';
+          var e = cur + d;
+          if (e.charAt(0) === '0' || e.charAt(0) === '9') return;
+          if (e.length === 3) go(parseInt(e, 10), false);
+          else {
+            clearInterval(huntTimer);
+            clearTimeout(backTimer);
+            state.entry = padR(e, 3).replace(/ /g, '-');
+            state.seek = '';
+            render();
+          }
+        }
+        function step(by) {
+          var i = ORDER.indexOf(state.page);
+          if (i < 0) i = 0;
+          go(ORDER[(i + by + ORDER.length) % ORDER.length], false);
+        }
+        function toggleRemote() {
+          state.remoteOpen = !state.remoteOpen;
+          render();
+          setTimeout(layout, 0);
+        }
+
+        var digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '<', '0', '>'];
+        var dgEl = $('rm-digits');
+        for (var di = 0; di < digits.length; di++) {
+          (function (t) {
+            var b = document.createElement('button');
+            b.className = 'rm-btn';
+            b.textContent = t;
+            b.setAttribute('aria-label', t === '<' ? 'Previous page' : t === '>' ? 'Next page' : t);
+            b.onclick = function () {
+              if (t === '<') step(-1);
+              else if (t === '>') step(1);
+              else press(t);
+            };
+            dgEl.appendChild(b);
+          })(digits[di]);
+        }
+        var fastBtns = $('remote').querySelectorAll('button[data-f]');
+        for (var fbi = 0; fbi < fastBtns.length; fbi++) {
+          fastBtns[fbi].onclick = function () {
+            var idx = parseInt(this.getAttribute('data-f'), 10);
+            var target = (state.page === 150 && idx === 0) ? (state.prev || 100) : LINKS[state.page][idx];
+            go(target, false);
+          };
+        }
+
+        $('rm-index').onclick = function () { go(100, false); };
+        $('rm-reveal').onclick = function () { state.reveal = !state.reveal; render(); };
+        $('rm-hold').onclick = function () { state.held = !state.held; render(); };
+        $('rm-fit').onclick = function () { state.wideMode = !state.wideMode; layout(); render(); };
+        $('rm-crt').onclick = function () { state.crt = !state.crt; render(); };
+        $('rm-close').onclick = toggleRemote;
+        $('remote-tab').onclick = toggleRemote;
+
+        $('hotspots').addEventListener('click', function (e) {
+          var el = e.target;
+          if (!el || !el.getAttribute) return;
+          if (el.getAttribute('data-act') === 'remote') { toggleRemote(); return; }
+          var p = el.getAttribute('data-pg');
+          if (p) go(parseInt(p, 10), false);
+        });
+
+        document.addEventListener('keydown', function (e) {
+          var k = e.key || '';
+          if (k >= '0' && k <= '9') press(k);
+          else if (k === 'ArrowRight') step(1);
+          else if (k === 'ArrowLeft') step(-1);
+          else if (k === 'ArrowDown' || k === 'PageDown') { state.sub++; render(); }
+          else if (k === 'ArrowUp' || k === 'PageUp') { state.sub = Math.max(0, state.sub - 1); render(); }
+          else if (k === 'h' || k === 'H' || k === ' ') { e.preventDefault(); state.held = !state.held; render(); }
+          else if (k === 'v' || k === 'V') { state.reveal = !state.reveal; render(); }
+          else if (k === 'i' || k === 'I' || k === 'Home') go(100, false);
+          else if (k === 'm' || k === 'M') toggleRemote();
+          else if (k === 'f' || k === 'F') { state.wideMode = !state.wideMode; layout(); render(); }
+          else if (k === 's' || k === 'S') { state.crt = !state.crt; render(); }
+          else if (k === 'Escape') { state.remoteOpen = false; render(); layout(); }
+          else if (k === 'r' || k === 'R' || k === 'F1') { e.preventDefault(); go(state.page === 150 ? (state.prev || 100) : LINKS[state.page][0], false); }
+          else if (k === 'g' || k === 'G' || k === 'F2') { e.preventDefault(); go(LINKS[state.page][1], false); }
+          else if (k === 'y' || k === 'Y' || k === 'F3') { e.preventDefault(); go(LINKS[state.page][2], false); }
+          else if (k === 'c' || k === 'C' || k === 'F4') { e.preventDefault(); go(LINKS[state.page][3], false); }
+        });
+
+        if (BACK) {
+          var rb = $('rm-back');
+          rb.href = BACK;
+          rb.style.display = 'block';
+          setInterval(function () {
+            if (Date.now() - touchedAt > BACK_MIN * 60000) window.location.href = BACK;
+          }, 30000);
+        }
+
+        function poll() {
+          fetch('/api/teletext', { cache: 'no-store' })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (d) {
+              var first = !state.data;
+              state.data = d;
+              if (typeof d.now === 'number') state.skew = d.now * 1000 - Date.now();
+              state.failing = 0;
+              var evs = (d.ring && d.ring.events) || [];
+              for (var i = 0; i < evs.length; i++) {
+                if (evs[i].kind === 'ding' && evs[i].at) {
+                  if (first) state.lastDingAt = evs[i].at;
+                  else if (evs[i].at > state.lastDingAt && (d.now - evs[i].at) < 45) {
+                    state.lastDingAt = evs[i].at;
+                    go(150, true);
+                    return;
+                  }
+                  break;
+                }
+              }
+              render();
+            })
+            .catch(function () {
+              state.failing++;
+              syncRemote();
+            });
+        }
+
+        setInterval(render, 1000);
+        setInterval(function () {
+          var now = Date.now(), i = ORDER.indexOf(state.page);
+          if (!CYCLE || state.held || state.remoteOpen || state.entry || i < 0) return;
+          if (now - touchedAt < CYCLE_PAUSE_MS || now - pageAt < CYCLE_MS) return;
+          go(ORDER[(i + 1) % ORDER.length], false, true);
+        }, 1000);
+        setInterval(function () {
+          if (!state.held) { state.sub++; render(); }
+        }, SUB_MS);
+        setInterval(function () {
+          var n = new Date();
+          if (n.getHours() === 4 && n.getMinutes() === 0) window.location.reload();
+        }, 60000);
+
+        layout();
+        render();
+        setTimeout(layout, 200);
+        poll();
+        setInterval(poll, POLL_MS);
+      })();
+    </script>
+  </body>
+</html>

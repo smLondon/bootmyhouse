@@ -1,0 +1,19 @@
+[Unit]
+Description=restic backup server for the family dashboard Pi (append-only)
+After=network-online.target
+
+[Service]
+User=restic
+Group=restic
+ExecStart=/usr/local/bin/rest-server --path /srv/restic --listen 127.0.0.1:8000 --append-only --private-repos --htpasswd-file /srv/restic/.htpasswd
+Restart=always
+RestartSec=5
+# It only needs its own folder.
+ProtectSystem=strict
+ReadWritePaths=/srv/restic
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

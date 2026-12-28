@@ -1,0 +1,20 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+pyyaml>=6.0
+icalendar>=6.0
+recurring-ical-events>=3.0
+segno>=1.6
+ring_doorbell>=0.11.2  # 0.11: checks and renews Ring's push subscription; Ring's newer notifications (22 Dec 2026)
+pyhiveapi>=0.5.16
+blinkpy>=0.25.9
+aiomqtt>=2.5
+python-kasa>=0.12; python_version >= "3.11"  # Tapo lamps (lights.py)
+tinytuya>=1.15  # Smart Life lamps (lights.py)
+pychromecast>=14  # the dashboard on a Chromecast (tv.py)
+zeroconf>=0.130  # finding the SONOFF plugs (lights.py)
+cryptography>=41  # the SONOFF plugs' encryption (lights.py)
+pillow>=10  # crops the doorbell's picture to the drive before Gemini looks at it
+bleak>=0.22; sys_platform == "linux"  # the e-bike over Bluetooth (bike.py)
+piper-tts>=1.3  # the office speaker's British voice made on the Pi, if there's no piper_url (speaker.py)
+numpy>=1.26  # the speaker's voice brought to 24 kHz (speaker.py)

@@ -1,0 +1,2164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Home" />
+    <title>Home</title>
+    <link rel="manifest" href="/phone.webmanifest" />
+    <link rel="icon" href="/phone/icon-192.png" />
+    <link rel="apple-touch-icon" href="/phone/icon-192.png" />
+    <style>
+      :root {
+        --bg: #f4f6fa;
+        --panel: #ffffff;
+        --raised: #eef1f6;
+        --line: rgba(0, 0, 0, 0.09);
+        --ink: #111827;
+        --ink-2: #4b5563;
+        --ink-3: #8a93a3;
+        --accent: #2563eb;
+        --on-accent: #ffffff;
+        --good: #15803d;
+        --good-bg: #dcfce7;
+        --warm: #c2410c;
+        --warm-bg: #ffedd5;
+        --bad: #dc2626;
+        --bad-bg: #fee2e2;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0f17;
+          --panel: #141a26;
+          --raised: #1f2837;
+          --line: rgba(255, 255, 255, 0.09);
+          --ink: #f2f5fa;
+          --ink-2: #b4bccb;
+          --ink-3: #7a8497;
+          --accent: #6aa8ff;
+          --on-accent: #06101f;
+          --good: #4fd18b;
+          --good-bg: rgba(79, 209, 139, 0.14);
+          --warm: #ffb547;
+          --warm-bg: rgba(255, 181, 71, 0.14);
+          --bad: #ff6b6b;
+          --bad-bg: rgba(255, 107, 107, 0.16);
+        }
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      }
+      main {
+        max-width: 520px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin: 6px 2px 14px;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      .colours {
+        margin-top: 14px;
+      }
+      .colours p {
+        margin: 0 0 8px;
+      }
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .swatch {
+        width: 34px;
+        height: 34px;
+        min-height: 0;
+        border-radius: 50%;
+        padding: 0;
+        border: 2px solid var(--line);
+        position: relative;
+        overflow: hidden;
+      }
+      .swatch.on {
+        border-color: var(--ink);
+        box-shadow: 0 0 0 2px var(--good);
+      }
+      .swatch.any {
+        background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+      }
+      .swatch.any input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .colour-row {
+        gap: 12px;
+        margin-top: 10px;
+      }
+      .colour-row input[type='range'] {
+        flex: 1;
+      }
+      .colour-row b {
+        width: 3em;
+        text-align: right;
+        font-weight: 500;
+      }
+      .colour-row select {
+        flex: 1;
+        max-width: 60%;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font: inherit;
+      }
+      .hgroup {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .toview {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--ink);
+        text-decoration: none;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .live {
+        font-size: 0.82rem;
+        color: var(--ink-3);
+      }
+      .live::before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--good);
+        margin-right: 6px;
+        vertical-align: 1px;
+      }
+      .live.stale::before {
+        background: var(--warm);
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        margin-bottom: 12px;
+      }
+      h2 {
+        font-size: 0.8rem;
+        font-weight: 650;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--ink-3);
+        margin: 0 0 10px;
+      }
+      p {
+        margin: 0;
+      }
+      .muted {
+        color: var(--ink-3);
+        font-size: 0.88rem;
+      }
+      .sub {
+        color: var(--ink-2);
+        font-size: 0.92rem;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        background: var(--raised);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        min-height: 46px;
+        white-space: nowrap;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      button:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+      button.big {
+        width: 100%;
+        font-size: 1.15rem;
+        min-height: 58px;
+        border-radius: 14px;
+      }
+      button.arm {
+        background: var(--bad);
+        border-color: var(--bad);
+        color: #fff;
+      }
+      button.disarm {
+        background: var(--good);
+        border-color: var(--good);
+        color: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        button.arm,
+        button.disarm {
+          color: #0b0f17;
+        }
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .row > * {
+        flex: 1;
+      }
+      .between {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        background: var(--raised);
+        color: var(--ink-2);
+        white-space: nowrap;
+        flex: none;
+      }
+      .pill.good {
+        background: var(--good-bg);
+        color: var(--good);
+      }
+      .pill.warm {
+        background: var(--warm-bg);
+        color: var(--warm);
+      }
+      .pill.bad {
+        background: var(--bad-bg);
+        color: var(--bad);
+      }
+
+      /* Away mode */
+      .state {
+        font-size: 1.7rem;
+        font-weight: 750;
+        letter-spacing: -0.01em;
+      }
+      .state.armed {
+        color: var(--bad);
+      }
+      .state.off {
+        color: var(--good);
+      }
+      .alarm {
+        background: var(--bad);
+        color: #fff;
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin: 10px 0 0;
+        font-weight: 650;
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.75;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .alarm {
+          animation: none;
+        }
+      }
+      ul.events {
+        list-style: none;
+        margin: 10px 0 0;
+        padding: 0;
+        font-size: 0.88rem;
+        color: var(--ink-2);
+      }
+      ul.events li {
+        display: flex;
+        gap: 10px;
+        padding: 3px 0;
+      }
+      ul.events time {
+        color: var(--ink-3);
+        flex: none;
+        min-width: 5.4em;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* People */
+      .people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .person {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--raised);
+        border-radius: 12px;
+        padding: 8px 12px 8px 8px;
+        flex: 1 1 140px;
+      }
+      .avatar {
+        flex: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        background: var(--line);
+        color: var(--ink-2);
+      }
+      .person.home .avatar {
+        background: var(--good-bg);
+        color: var(--good);
+      }
+      .person b {
+        display: block;
+        font-size: 0.95rem;
+      }
+      .person span {
+        font-size: 0.8rem;
+        color: var(--ink-3);
+      }
+
+      /* Lights: a tile per light, pressed to switch it */
+      .lights {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .light {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1 1 140px;
+        min-height: 50px;
+        padding: 8px 12px 8px 8px;
+        text-align: left;
+        font-weight: 400;
+        white-space: normal;
+        background: var(--raised);
+        border-color: transparent;
+      }
+      .light.on {
+        border-color: var(--warm);
+      }
+      .light .bulb {
+        flex: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--line);
+        color: var(--ink-3);
+      }
+      .light.on .bulb {
+        background: var(--warm-bg);
+        color: var(--warm);
+      }
+      .light b {
+        display: block;
+        font-size: 0.95rem;
+      }
+      .light .st {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--ink-3);
+      }
+      .light.on .st {
+        color: var(--warm);
+      }
+      .light .st.bad {
+        color: var(--bad);
+      }
+      .chips button[aria-pressed='true'] {
+        background: var(--warm-bg);
+        border-color: var(--warm);
+      }
+
+      /* Thermostat */
+      .thermo + .thermo {
+        border-top: 1px solid var(--line);
+        margin-top: 14px;
+        padding-top: 14px;
+      }
+      .now {
+        font-size: 2.6rem;
+        font-weight: 300;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      .now small {
+        font-size: 1.1rem;
+        color: var(--ink-3);
+      }
+      .switch {
+        position: relative;
+        width: 58px;
+        height: 34px;
+        min-height: 0;
+        padding: 0;
+        border-radius: 999px;
+        flex: none;
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--ink-3);
+        transition: transform 0.15s, background 0.15s;
+      }
+      .switch[aria-checked='true'] {
+        background: var(--warm-bg);
+        border-color: var(--warm);
+      }
+      .switch[aria-checked='true']::after {
+        transform: translateX(24px);
+        background: var(--warm);
+      }
+      .stepper {
+        display: grid;
+        grid-template-columns: 58px 1fr 58px;
+        align-items: center;
+        gap: 10px;
+        margin: 14px 0 10px;
+      }
+      .stepper button {
+        font-size: 1.6rem;
+        font-weight: 400;
+        min-height: 58px;
+        border-radius: 50%;
+        padding: 0;
+      }
+      .target {
+        text-align: center;
+      }
+      .target b {
+        display: block;
+        font-size: 2rem;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+      }
+      .target span {
+        font-size: 0.8rem;
+        color: var(--ink-3);
+      }
+      .target.pending b {
+        color: var(--accent);
+      }
+
+      /* Rooms */
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+      }
+      .tile {
+        background: var(--raised);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .tile .name {
+        font-size: 0.82rem;
+        color: var(--ink-2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tile .val {
+        font-size: 1.5rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile .val small {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--ink-3);
+        margin-left: 6px;
+      }
+
+      /* Who's been at the door */
+      .fv {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+      .fv time {
+        flex: none;
+        width: 3.2em;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-2);
+      }
+      .fv .what {
+        flex: 1;
+        min-width: 0;
+      }
+      .fv .shots {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .face {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-height: 0;
+        padding: 4px;
+        border-radius: 12px;
+        font-weight: 500;
+        font-size: 0.8rem;
+      }
+      .face img {
+        width: 64px;
+        height: 64px;
+        object-fit: cover;
+        border-radius: 10px;
+        background: var(--line);
+      }
+      .face.unknown span {
+        color: var(--accent);
+      }
+      .face-edit {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .face-edit input {
+        flex: 1 1 8em;
+        min-width: 0;
+        font: inherit;
+        padding: 10px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--raised);
+        color: var(--ink);
+      }
+      #faces-people {
+        margin-top: 10px;
+      }
+
+      /* Logbook */
+      .fold summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        cursor: pointer;
+        list-style: none;
+      }
+      .fold summary::-webkit-details-marker {
+        display: none;
+      }
+      .fold summary h2 {
+        margin: 0;
+      }
+      .fold summary h2::after {
+        content: ' ▸';
+      }
+      .fold details[open] summary h2::after {
+        content: ' ▾';
+      }
+      .fold details[open] summary {
+        margin-bottom: 4px;
+      }
+      /* Heating history */
+      .hh-nav {
+        margin: 6px 0 2px;
+      }
+      .hh-nav button {
+        width: 44px;
+        height: 36px;
+        font-size: 1.3rem;
+        padding: 0;
+      }
+      .hh-read {
+        min-height: 2.6em;
+        margin: 6px 0 4px;
+        font-size: 0.86rem;
+        color: var(--ink-2);
+      }
+      #heat-chart svg {
+        display: block;
+        width: 100%;
+        height: 220px;
+        touch-action: pan-y;
+        user-select: none;
+      }
+      #heat-chart .grid line {
+        stroke: var(--line);
+      }
+      #heat-chart text {
+        fill: var(--ink-3);
+        font-size: 11px;
+      }
+      #heat-chart .on {
+        fill: var(--warm-bg);
+      }
+      #heat-chart .on-strip {
+        fill: var(--warm);
+      }
+      #heat-chart .l-in,
+      #heat-chart .l-set,
+      #heat-chart .l-room {
+        fill: none;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      #heat-chart .l-in {
+        stroke: var(--accent);
+        stroke-width: 2.5;
+      }
+      #heat-chart .l-set {
+        stroke: var(--warm);
+        stroke-width: 2;
+        stroke-dasharray: 5 4;
+      }
+      #heat-chart .l-room {
+        stroke: var(--ink-3);
+        stroke-width: 1.25;
+        opacity: 0.8;
+      }
+      #heat-chart .cross {
+        stroke: var(--ink-2);
+        stroke-width: 1;
+      }
+      #heat-chart .dot {
+        fill: var(--accent);
+        stroke: var(--panel);
+        stroke-width: 2;
+      }
+      .hh-key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-top: 6px;
+        font-size: 0.78rem;
+        color: var(--ink-2);
+      }
+      .hh-key i {
+        display: inline-block;
+        width: 16px;
+        height: 0;
+        margin-right: 6px;
+        vertical-align: middle;
+        border-top: 2.5px solid var(--accent);
+      }
+      .hh-key i.k-set {
+        border-top: 2px dashed var(--warm);
+      }
+      .hh-key i.k-on {
+        height: 10px;
+        border: 0;
+        border-radius: 2px;
+        background: var(--warm-bg);
+        box-shadow: inset 0 -3px 0 var(--warm);
+      }
+      .hh-key i.k-room {
+        border-top: 1.25px solid var(--ink-3);
+      }
+      .log-views {
+        display: flex;
+        margin-top: 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px;
+      }
+      .log-views button {
+        flex: 1;
+        min-height: 34px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ink-3);
+      }
+      .log-views button[aria-selected='true'] {
+        background: var(--raised);
+        color: var(--ink);
+      }
+      .story-part {
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      .story-part:first-child {
+        border-top: 0;
+      }
+      .story-part h3 {
+        margin: 0 0 4px;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--ink-3);
+      }
+      .story-part h3 small {
+        font-weight: 400;
+        margin-left: 6px;
+      }
+      .story-part p {
+        margin: 0;
+        line-height: 1.45;
+      }
+      .log-day {
+        font-size: 0.78rem;
+        font-weight: 650;
+        color: var(--ink-3);
+        margin: 14px 0 4px;
+      }
+      .log {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 6px 0;
+        border-top: 1px solid var(--line);
+      }
+      .log-day + .log {
+        border-top: 0;
+      }
+      .log time {
+        flex: none;
+        width: 3.2em;
+        color: var(--ink-3);
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .log .ic {
+        flex: none;
+        width: 1.3em;
+        text-align: center;
+      }
+      .log .tx {
+        font-size: 0.92rem;
+        color: var(--ink-2);
+      }
+      .log.people .tx,
+      .log.warnings .tx,
+      .log.security .tx {
+        color: var(--ink);
+      }
+      .more {
+        width: 100%;
+        margin-top: 10px;
+      }
+
+      /* 24-hour trend lines */
+      .spark {
+        margin-top: 6px;
+      }
+      .spark svg {
+        display: block;
+        width: 100%;
+        height: 28px;
+        overflow: visible;
+      }
+      .spark.small svg {
+        height: 18px;
+      }
+      .spark polyline {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        vector-effect: non-scaling-stroke;
+      }
+      .spark.hum polyline {
+        stroke: var(--ink-3);
+        stroke-width: 1.5;
+      }
+      .spark.power polyline {
+        stroke: var(--warm);
+      }
+      .spark.light polyline {
+        stroke: #e2c15b;
+      }
+      .spark .range {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.72rem;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+      }
+
+      /* Doorbell */
+      .snap {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 12px;
+        background: var(--raised);
+        display: block;
+        margin-bottom: 8px;
+      }
+
+      input[type='text'],
+      input[type='password'] {
+        font: inherit;
+        width: 100%;
+        min-height: 46px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--raised);
+        color: var(--ink);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .chips button {
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: 0.88rem;
+        font-weight: 500;
+        border-radius: 999px;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        background: var(--ink);
+        color: var(--bg);
+        padding: 10px 16px;
+        border-radius: 12px;
+        font-size: 0.92rem;
+        max-width: calc(100% - 32px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+      .toast.error {
+        background: var(--bad);
+        color: #fff;
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        margin: 18px 4px 0;
+        font-size: 0.88rem;
+      }
+      footer a,
+      footer button {
+        color: var(--ink-3);
+        background: none;
+        border: 0;
+        padding: 0;
+        min-height: 0;
+        font-weight: 500;
+        text-decoration: underline;
+      }
+      #login {
+        min-height: 70vh;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        gap: 12px;
+      }
+      #login form {
+        display: grid;
+        gap: 10px;
+        width: min(320px, calc(100vw - 32px));
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="login" hidden>
+        <h1>Home</h1>
+        <p class="sub">Sign in with the dashboard's admin password. This phone stays signed in.</p>
+        <form id="login-form">
+          <input type="password" id="password" autocomplete="current-password" placeholder="Password" required />
+          <button class="primary big">Sign in</button>
+          <p class="muted" id="login-error"></p>
+        </form>
+      </div>
+
+      <div id="offline" hidden>
+        <h1>Home</h1>
+        <p class="sub" style="margin-top: 12px">Can't reach the dashboard. Away from home, check Tailscale is connected on this phone.</p>
+        <button class="big" style="margin-top: 16px" onclick="load()">Try again</button>
+      </div>
+
+      <div id="app" hidden>
+        <header>
+          <h1>Home</h1>
+          <span class="hgroup"><span class="live" id="live">Live</span><a class="toview" href="/home">Smart home view ›</a></span>
+        </header>
+
+        <section id="away"></section>
+        <section id="people-card"><h2>Who's home</h2><div class="people" id="people"></div></section>
+        <section id="heating"></section>
+        <section id="hold" hidden></section>
+        <section id="heat-history" class="fold" hidden>
+          <details id="heat-box">
+            <summary><h2>Heating history</h2><span class="muted" id="heat-latest"></span></summary>
+            <div class="between hh-nav">
+              <button id="heat-prev" aria-label="The day before">‹</button>
+              <b id="heat-day">Today</b>
+              <button id="heat-next" aria-label="The day after">›</button>
+            </div>
+            <p class="hh-read" id="heat-read">&nbsp;</p>
+            <div id="heat-chart"><p class="muted">Loading…</p></div>
+            <div class="hh-key">
+              <span><i class="k-in"></i>Thermostat</span><span><i class="k-set"></i>Set to</span><span><i class="k-on"></i>Heating on</span><span id="heat-key-rooms"><i class="k-room"></i>Rooms</span>
+            </div>
+          </details>
+        </section>
+        <section id="lights" hidden></section>
+        <section id="rooms-card"><h2>Temperatures</h2><div class="grid" id="rooms"></div></section>
+        <section id="appliances"></section>
+        <section id="doorbell"></section>
+        <section id="echo" hidden>
+          <h2>Say on the Echo</h2>
+          <form class="row" id="say-form">
+            <input type="text" id="say-text" maxlength="300" placeholder="Dinner's ready" enterkeyhint="send" />
+            <button class="primary" style="flex: none">Say</button>
+          </form>
+          <div class="chips" id="say-chips"></div>
+        </section>
+        <section id="tv" hidden></section>
+        <section id="washing" hidden></section>
+        <section id="faces" class="fold">
+          <details id="faces-box">
+            <summary><h2>Who's been at the door</h2><span class="muted" id="faces-latest"></span></summary>
+            <p class="muted" style="margin: 4px 0 8px">Faces from the doorbell, found by our own server. Tap a face to say who it is; it's recognised next time. Kept 30 days.</p>
+            <div id="faces-list"><p class="muted">Loading…</p></div>
+            <div id="faces-people"></div>
+          </details>
+        </section>
+        <section id="logbook" class="fold">
+          <details id="logbook-box">
+            <summary><h2>Logbook</h2><span class="muted" id="logbook-latest"></span></summary>
+            <div class="log-views" id="logbook-views" role="tablist">
+              <button data-view="log" role="tab">Log</button><button data-view="story" role="tab">Story of the day</button>
+            </div>
+            <div id="logbook-log">
+              <div class="chips" id="logbook-filters"></div>
+              <div id="logbook-list"><p class="muted">Loading…</p></div>
+              <button id="logbook-more" class="more" hidden>Show earlier</button>
+            </div>
+            <div id="logbook-story" hidden>
+              <div class="between hh-nav">
+                <button id="story-prev" aria-label="The day before">‹</button>
+                <b id="story-day">Today</b>
+                <button id="story-next" aria-label="The day after">›</button>
+              </div>
+              <div id="story-list"><p class="muted">Loading…</p></div>
+            </div>
+          </details>
+        </section>
+
+        <footer>
+          <a href="/admin">Admin page</a>
+          <a href="/home">Smart home view</a>
+          <button id="logout">Sign out</button>
+        </footer>
+      </div>
+    </main>
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const POLL_MS = 10000;
+      const QUICK_SAYINGS = ["Dinner's ready", 'Time for bed', "I'm on my way home", 'Come downstairs please'];
+      let data = null;
+      let clockSkew = 0; // server time minus this phone's time
+      let pendingTarget = {}; // zone id -> target being dialled in, not yet sent
+      let sendTimers = {};
+
+      async function api(path, opts = {}) {
+        const r = await fetch(path, {
+          ...opts,
+          credentials: 'same-origin',
+          headers: { 'X-Phone': '1', ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
+        });
+        if (r.status === 401) {
+          showLogin();
+          throw new Error('Signed out');
+        }
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.detail || `Error ${r.status}`);
+        return body;
+      }
+
+      let toastTimer;
+      function toast(text, error = false) {
+        const t = $('toast');
+        t.textContent = text;
+        t.className = 'toast show' + (error ? ' error' : '');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (t.className = 'toast'), error ? 4000 : 2200);
+      }
+
+      const now = () => Date.now() / 1000 + clockSkew;
+      const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      function when(t) {
+        const s = now() - t;
+        if (s < 60) return 'just now';
+        if (s < 3600) return `${Math.round(s / 60)} min ago`;
+        const d = new Date(t * 1000);
+        const today = new Date(now() * 1000);
+        if (d.toDateString() === today.toDateString()) return hhmm(t);
+        const yest = new Date(today);
+        yest.setDate(today.getDate() - 1);
+        if (d.toDateString() === yest.toDateString()) return `yesterday ${hhmm(t)}`;
+        return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hhmm(t);
+      }
+      const temp = (v) => (v == null ? '–' : `${Number(v).toFixed(1)}°`);
+      const countdown = (t) => {
+        const s = Math.max(0, Math.round(t - now()));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      };
+
+      // --- 24-hour trend lines ---------------------------------------------------------
+
+      let history = {}; // key -> {label, kind, unit, points: [[t, v], ...]}, from /api/history
+      let historyAt = 0;
+      async function loadHistory(force = false) {
+        if (!force && Date.now() - historyAt < 4 * 60 * 1000) return false;
+        try {
+          history = (await api('/api/history')).series || {};
+          historyAt = Date.now();
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      // A minimal line over the last 24 hours (the same span for every line, so they line up),
+      // with the day's low and high (or peak, for power) underneath. Gaps over 20 min break it.
+      function spark(key, cls = '') {
+        const sr = history[key];
+        const end = now();
+        const start = end - 24 * 3600;
+        const pts = ((sr && sr.points) || []).filter((p) => p[0] >= start);
+        if (pts.length < 3) return '';
+        const vs = pts.map((p) => p[1]);
+        let lo = Math.min(...vs);
+        let hi = Math.max(...vs);
+        const span = Math.max(hi - lo, sr.kind === 'power' ? 10 : sr.kind === 'hum' || sr.kind === 'light' ? 5 : 1); // flat stays flat-ish, not noise blown up
+        const mid = (hi + lo) / 2;
+        const y0 = sr.kind === 'power' ? 0 : mid - span / 2;
+        const y1 = sr.kind === 'power' ? Math.max(hi, 10) : mid + span / 2;
+        const X = (t) => (((t - start) / (end - start)) * 100).toFixed(2);
+        const Y = (v) => (24 - ((v - y0) / (y1 - y0 || 1)) * 22 - 1).toFixed(2);
+        const runs = [[]];
+        pts.forEach((p, i) => {
+          if (i && p[0] - pts[i - 1][0] > 20 * 60) runs.push([]);
+          runs[runs.length - 1].push(`${X(p[0])},${Y(p[1])}`);
+        });
+        const lines = runs.filter((r) => r.length > 1).map((r) => `<polyline points="${r.join(' ')}" />`).join('');
+        const fmt = (v) => (sr.kind === 'power' ? `${Math.round(v).toLocaleString()} W` : sr.kind === 'hum' ? `${Math.round(v)}%` : sr.kind === 'light' ? `${Math.round(v).toLocaleString()} lx` : `${v.toFixed(1)}°`);
+        const range = sr.kind === 'power' ? `<span>24 h</span><span>peak ${fmt(hi)}</span>` : `<span>24 h</span><span>${fmt(lo)} – ${fmt(hi)}</span>`;
+        return `<div class="spark ${sr.kind} ${cls}" title="${esc(sr.label)}, last 24 hours"><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">${lines}</svg><div class="range">${range}</div></div>`;
+      }
+
+      // --- the logbook ----------------------------------------------------------------------
+
+      const LOG_ICONS = {
+        home: '🏠', out: '🚶', shield: '🛡️', 'shield-off': '🔓', siren: '🚨', motion: '👣', camera: '📹', note: '📝',
+        bell: '🔔', door: '🚪', assistant: '🤖', flame: '🔥', 'flame-off': '⏸️', dishwasher: '🍽️', washer: '🧺', lamp: '💡',
+        'lamp-off': '🌑', tv: '📺', rain: '🌧️', 'rain-off': '🌤️', shirt: '👕', music: '🎵', game: '🎮', 'game-off': '🎮', car: '🚗', 'car-off': '🛣️', bike: '🚲', 'bike-out': '🚲', room: '📍', speaker: '🎙️', mosque: '🕌', muse: '✨', football: '⚽', face: '🙂', warn: '⚠️', ok: '✅',
+      };
+      const LOG_FILTERS = [
+        ['all', 'All but movement'], ['people', 'People'], ['security', 'Security'], ['lights', 'Lights & TV'], ['movement', 'Movement'],
+        ['heating', 'Heating'], ['appliances', 'Appliances'], ['music', 'Music'], ['speaker', 'Speaker'], ['warnings', 'Warnings'],
+      ];
+      let logFilter = localStorage.getItem('logFilter') || 'all';
+      let logHours = 24;
+      let logEvents = null;
+      let logAt = 0;
+      const logKind = (e) => ((e.cat === 'lights' && e.icon === 'motion') || e.icon === 'room' ? 'movement' : e.cat); // a person changing room is movement too
+
+      // --- who's been at the door (backend/providers/faces.py) --------------------------------
+      let faces = null,
+        facesAt = 0,
+        faceOpen = null; // the face being named
+      async function loadFaces(force = false) {
+        if (!force && (Date.now() - facesAt < 60 * 1000 || faceOpen)) return; // not while a name's being typed
+        try {
+          faces = await api('/api/faces');
+          facesAt = Date.now();
+        } catch (e) {
+          if (!faces) $('faces-list').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+          return;
+        }
+        renderFaces();
+      }
+      const faceWhat = (e) =>
+        `${e.kind === 'ding' ? 'Rang the bell' : 'Motion'}${e.faces.length ? '' : e.source ? ': no face seen' : ': no video or picture'}`;
+      function renderFaces() {
+        if (!faces) return;
+        if (!faces.ready) {
+          $('faces-list').innerHTML = '<p class="muted">Not set up: FACES_URL and FACES_KEY in the Pi\'s .env.</p>';
+          return;
+        }
+        const withFaces = faces.entries.filter((e) => e.faces.length);
+        const last = withFaces[0];
+        $('faces-latest').textContent = last ? `${when(last.t)}: ${last.faces.map((f) => f.name || 'unknown').join(', ')}`.slice(0, 40) : '';
+        const today = new Date(now() * 1000).toDateString();
+        let day = '';
+        const rows = [];
+        for (const e of faces.entries) {
+          const d = new Date(e.t * 1000);
+          if (d.toDateString() !== day) {
+            day = d.toDateString();
+            rows.push(`<div class="log-day">${day === today ? 'Today' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>`);
+          }
+          const shots = e.faces
+            .map(
+              (f) =>
+                `<button class="face${f.name ? '' : ' unknown'}" data-face="${esc(f.id)}"><img src="${esc(f.crop)}" alt="" loading="lazy" /><span>${esc(f.name || 'Who?')}</span></button>`,
+            )
+            .join('');
+          const open = e.faces.find((f) => f.id === faceOpen);
+          rows.push(
+            `<div class="fv"><time>${hhmm(e.t)}</time><div class="what"><div>${faceWhat(e)}${e.source === 'video' ? ' <span class="muted">· video</span>' : ''}</div>${shots ? `<div class="shots">${shots}</div>` : ''}${open ? faceEditor(open) : ''}</div></div>`,
+          );
+        }
+        $('faces-list').innerHTML = rows.join('') || '<p class="muted">Nothing yet: the next ring or motion at the door shows here a couple of minutes later.</p>';
+        $('faces-people').innerHTML = faces.people.length
+          ? `<div class="muted">Known: ${faces.people.map((p) => `${esc(p.name)} (${p.faces})`).join(', ')}</div>`
+          : '';
+      }
+      function faceEditor(f) {
+        const names = faces.people.map((p) => p.name).filter((n) => n !== f.name);
+        return `<div class="face-edit" data-for="${esc(f.id)}">${names.map((n) => `<button data-name="${esc(n)}">${esc(n)}</button>`).join('')}<input id="face-new" placeholder="Name" maxlength="40" enterkeyhint="done" /><button class="primary" data-name="">Save</button>${f.name ? '<button data-unknown="1">Not them</button>' : ''}</div>`;
+      }
+      $('faces-list').onclick = async (ev) => {
+        const pick = ev.target.closest('button[data-face]');
+        if (pick) {
+          faceOpen = faceOpen === pick.dataset.face ? null : pick.dataset.face;
+          renderFaces();
+          if (faceOpen) $('face-new')?.focus();
+          return;
+        }
+        const b = ev.target.closest('.face-edit button');
+        if (!b) return;
+        const fid = b.closest('.face-edit').dataset.for;
+        try {
+          if (b.dataset.unknown) {
+            await api(`/api/faces/${encodeURIComponent(fid)}/unknown`, { method: 'POST' });
+            toast('Marked as unknown');
+          } else {
+            const name = b.dataset.name || $('face-new').value.trim();
+            if (!name) return $('face-new').focus();
+            const r = await api(`/api/faces/${encodeURIComponent(fid)}/name`, { method: 'POST', body: JSON.stringify({ name }) });
+            toast(`That's ${name}` + (r.also_named ? ` (and ${r.also_named} earlier)` : ''));
+          }
+          faceOpen = null;
+          loadFaces(true);
+        } catch (e) {
+          toast(e.message, true);
+        }
+      };
+      $('faces-list').onkeydown = (ev) => {
+        if (ev.key === 'Enter' && ev.target.id === 'face-new') ev.target.closest('.face-edit').querySelector('button.primary').click();
+      };
+      $('faces-box').ontoggle = () => {
+        localStorage.setItem('facesOpen', $('faces-box').open ? '1' : '');
+        if ($('faces-box').open) loadFaces(true);
+      };
+      $('faces-box').open = !!localStorage.getItem('facesOpen');
+
+      async function loadLogbook(force = false) {
+        if (!force && Date.now() - logAt < 60 * 1000) return;
+        try {
+          logEvents = (await api(`/api/logbook?hours=${logHours}`)).events || [];
+          logAt = Date.now();
+        } catch (e) {
+          if (!logEvents) $('logbook-list').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+          return;
+        }
+        renderLogbook();
+      }
+
+      function renderLogbook() {
+        const latest = (logEvents || []).find((e) => logKind(e) !== 'movement');
+        $('logbook-latest').textContent = latest ? `${when(latest.t)}: ${latest.text}`.slice(0, 48) : '';
+        $('logbook-filters').innerHTML = LOG_FILTERS.map(([k, label]) => `<button data-log="${k}" aria-pressed="${k === logFilter}">${label}</button>`).join('');
+        if (!logEvents) return;
+        const shown = logEvents.filter((e) => (logFilter === 'all' ? logKind(e) !== 'movement' : logKind(e) === logFilter));
+        const today = new Date(now() * 1000).toDateString();
+        const yest = new Date((now() - 86400) * 1000).toDateString();
+        let day = '';
+        const rows = [];
+        for (const e of shown) {
+          const d = new Date(e.t * 1000);
+          const ds = d.toDateString();
+          if (ds !== day) {
+            day = ds;
+            rows.push(`<div class="log-day">${ds === today ? 'Today' : ds === yest ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>`);
+          }
+          rows.push(`<div class="log ${esc(e.cat)}"><time>${hhmm(e.t)}</time><span class="ic">${LOG_ICONS[e.icon] || '•'}</span><span class="tx">${esc(e.text)}${e.until && hhmm(e.until) !== hhmm(e.t) ? ` until ${hhmm(e.until)}` : ''}</span></div>`);
+        }
+        $('logbook-list').innerHTML = rows.join('') || `<p class="muted" style="margin-top: 10px">Nothing in the last ${logHours < 48 ? `${logHours} hours` : `${logHours / 24} days`}.</p>`;
+        $('logbook-more').hidden = logHours >= 168;
+        $('logbook-more').textContent = logHours < 72 ? 'Show the last 3 days' : 'Show the last week';
+      }
+
+      $('logbook-filters').onclick = (e) => {
+        const b = e.target.closest('button[data-log]');
+        if (!b) return;
+        logFilter = b.dataset.log;
+        localStorage.setItem('logFilter', logFilter);
+        renderLogbook();
+      };
+      $('logbook-more').onclick = () => {
+        logHours = logHours < 72 ? 72 : 168;
+        loadLogbook(true);
+      };
+      $('logbook-box').ontoggle = () => {
+        localStorage.setItem('logOpen', $('logbook-box').open ? '1' : '');
+        if ($('logbook-box').open) logView === 'story' ? loadStory() : loadLogbook(true);
+      };
+
+      // The story of the day: the logbook told by the small model on our own server, a part of the day at a time
+      let logView = localStorage.getItem('logView') || 'log';
+      let storyDate = null; // null: today
+      let story = null;
+      let storyTimer = 0;
+      const STORY_PARTS = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+      const isoDay = (t) => new Date(t * 1000).toLocaleDateString('en-CA'); // YYYY-MM-DD, here
+      function addDays(iso, n) {
+        const d = new Date(`${iso}T12:00:00`);
+        d.setDate(d.getDate() + n);
+        return d.toLocaleDateString('en-CA');
+      }
+      function showLogView() {
+        $('logbook-views').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === logView)));
+        $('logbook-log').hidden = logView !== 'log';
+        $('logbook-story').hidden = logView !== 'story';
+      }
+      async function loadStory() {
+        clearTimeout(storyTimer);
+        try {
+          story = await api(`/api/stories${storyDate ? `?date=${storyDate}` : ''}`);
+        } catch (e) {
+          $('story-list').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+          return;
+        }
+        renderStory();
+        // Something being written: look again in a minute, while it's showing
+        if (story.parts.some((p) => p.waiting || !p.final)) storyTimer = setTimeout(() => $('logbook-box').open && logView === 'story' && !document.hidden && loadStory(), 60 * 1000);
+      }
+      function renderStory() {
+        if (!story) return;
+        const today = isoDay(now());
+        const d = new Date(`${story.date}T12:00:00`);
+        $('story-day').textContent = story.date === today ? 'Today' : story.date === addDays(today, -1) ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
+        $('story-next').disabled = story.date >= today;
+        $('story-prev').disabled = story.date <= story.first;
+        $('story-list').innerHTML = story.parts.map((p) => {
+          let note = '', text;
+          if (p.text) {
+            text = esc(p.text);
+            if (!p.final) note = `so far, at ${hhmm(p.at)}`;
+          } else if (p.final || (p.lines === 0 && p.at)) {
+            text = '<span class="muted">Nothing in the logbook.</span>';
+          } else {
+            text = `<span class="muted">${story.making ? 'Being written…' : 'Will be written in a few minutes.'}</span>`;
+          }
+          return `<div class="story-part"><h3>${STORY_PARTS[p.name] || p.name}${note ? `<small>${note}</small>` : ''}</h3><p>${text}</p></div>`;
+        }).join('') || '<p class="muted">Nothing yet today.</p>';
+      }
+      $('logbook-views').onclick = (e) => {
+        const b = e.target.closest('button[data-view]');
+        if (!b) return;
+        logView = b.dataset.view;
+        localStorage.setItem('logView', logView);
+        showLogView();
+        logView === 'story' ? loadStory() : loadLogbook(true);
+      };
+      $('story-prev').onclick = () => {
+        if (!story) return;
+        storyDate = addDays(story.date, -1);
+        loadStory();
+      };
+      $('story-next').onclick = () => {
+        if (!story) return;
+        const next = addDays(story.date, 1);
+        storyDate = next >= isoDay(now()) ? null : next;
+        loadStory();
+      };
+      showLogView();
+      $('logbook-box').open = !!localStorage.getItem('logOpen'); // (its toggle event loads the view)
+
+      // --- heating history: one day, like the Hive app's graph --------------------------------
+
+      let heatDate = null; // null: today
+      let heatDay = null;
+      let heatAt = 0;
+      const HEAT_GAP = 20 * 60; // seconds between readings that breaks the line
+
+      const dayName = (iso, today) => {
+        if (iso === today) return 'Today';
+        const d = new Date(iso + 'T12:00:00');
+        const y = new Date(today + 'T12:00:00');
+        y.setDate(y.getDate() - 1);
+        if (d.toDateString() === y.toDateString()) return 'Yesterday';
+        return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+      };
+      const shiftDay = (iso, n) => {
+        const d = new Date(iso + 'T12:00:00');
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      const minutesText = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min` : `${Math.round(m)} min`);
+
+      async function loadHeatDay(force = false) {
+        if (!force && Date.now() - heatAt < 4 * 60 * 1000) return;
+        try {
+          heatDay = await api(`/api/heating/day${heatDate ? `?date=${heatDate}` : ''}`);
+          heatAt = Date.now();
+        } catch (e) {
+          $('heat-chart').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+          return;
+        }
+        renderHeatDay();
+      }
+
+      /** Minutes the heating was on (calling for heat): each reading's "on" counts until the next reading. */
+      function firingMinutes(pts, start, end) {
+        let m = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = Math.max(pts[i].t, start);
+          const b = Math.min(i + 1 < pts.length ? pts[i + 1].t : Math.min(end, now()), end);
+          if (pts[i].on && b > a && b - a <= HEAT_GAP) m += (b - a) / 60;
+        }
+        return m;
+      }
+
+      function renderHeatDay() {
+        const d = heatDay;
+        if (!d) return;
+        $('heat-day').textContent = dayName(d.date, d.today);
+        $('heat-next').disabled = d.date >= d.today;
+        $('heat-prev').disabled = !!d.first && d.date <= d.first;
+        const pts = d.points.filter((p) => p.in != null);
+        const rooms = Object.entries(d.rooms || {});
+        $('heat-key-rooms').hidden = !rooms.length;
+        const fired = firingMinutes(d.points, d.start, d.end);
+        const summary = pts.length
+          ? `Heating on ${minutesText(fired)} · thermostat ${Math.min(...pts.map((p) => p.in)).toFixed(1)}–${Math.max(...pts.map((p) => p.in)).toFixed(1)}°` +
+            (pts.some((p) => p.out != null) ? ` · outside ${Math.min(...pts.filter((p) => p.out != null).map((p) => p.out))}–${Math.max(...pts.filter((p) => p.out != null).map((p) => p.out))}°` : '')
+          : '';
+        $('heat-read').textContent = summary || ' ';
+        if (d.date === d.today) $('heat-latest').textContent = pts.length ? `On ${minutesText(fired)} today` : '';
+        if (!pts.length) {
+          $('heat-chart').innerHTML = '<p class="muted">No readings for this day.</p>';
+          return;
+        }
+
+        const box = $('heat-chart');
+        const W = Math.max(280, box.clientWidth || 320);
+        const H = 220;
+        const L = 30, R = 8, T = 8, B = 22;
+        const x = (t) => L + ((t - d.start) / (d.end - d.start)) * (W - L - R);
+        const set = (p) => (p.mode && p.mode !== 'OFF' && p.target != null && p.target > 7 ? p.target : null);
+        const vals = [...pts.map((p) => p.in), ...pts.map(set).filter((v) => v != null), ...rooms.flatMap(([, ps]) => ps.map((q) => q[1]))];
+        let lo = Math.floor(Math.min(...vals) - 0.3);
+        let hi = Math.ceil(Math.max(...vals) + 0.3);
+        if (hi - lo < 4) {
+          const mid = (hi + lo) / 2;
+          lo = Math.floor(mid - 2);
+          hi = lo + 4;
+        }
+        const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+        const step = hi - lo > 8 ? 2 : 1;
+
+        // Lines, broken where readings are missing
+        const path = (seq, stepped = false) => {
+          let out = '';
+          let prev = null;
+          for (const [t, v] of seq) {
+            if (v == null) {
+              prev = null;
+              continue;
+            }
+            const X = x(t).toFixed(1), Y = y(v).toFixed(1);
+            if (!prev || t - prev[0] > HEAT_GAP) out += `M${X},${Y}`;
+            else out += stepped ? `H${X}V${Y}` : `L${X},${Y}`;
+            prev = [t, v];
+          }
+          return out;
+        };
+        const inPath = path(pts.map((p) => [p.t, p.in]));
+        const setPath = path(d.points.map((p) => [p.t, set(p)]), true);
+        const roomPaths = rooms.map(([, ps]) => path(ps.map((q) => [q[0], q[1]])));
+
+        // The heating calling for heat: shaded spans, and a strip along the bottom
+        const spans = [];
+        for (let i = 0; i < d.points.length; i++) {
+          const p = d.points[i];
+          if (!p.on) continue;
+          const a = Math.max(p.t, d.start);
+          const nxt = i + 1 < d.points.length ? d.points[i + 1].t : Math.min(now(), d.end);
+          const b = Math.min(nxt - p.t > HEAT_GAP ? p.t + 300 : nxt, d.end);
+          if (b <= a) continue;
+          const last = spans[spans.length - 1];
+          if (last && a - last[1] < 1) last[1] = b;
+          else spans.push([a, b]);
+        }
+
+        let grid = '';
+        for (let v = lo; v <= hi; v += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}°</text>`;
+        let xt = '';
+        for (let h = 0; h <= 24; h += 6) {
+          const X = L + (h / 24) * (W - L - R);
+          xt += `<text x="${X}" y="${H - 6}" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${String(h % 24).padStart(2, '0')}:00</text>`;
+        }
+        const bottom = H - B;
+        box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The heating on ${esc(dayName(d.date, d.today))}: temperature, what it was set to, and when the heating was on">
+          ${spans.map(([a, b]) => `<rect class="on" x="${x(a)}" y="${T}" width="${Math.max(1, x(b) - x(a))}" height="${bottom - T}"/><rect class="on-strip" x="${x(a)}" y="${bottom - 4}" width="${Math.max(1, x(b) - x(a))}" height="4" rx="1"/>`).join('')}
+          <g class="grid">${grid}</g>${xt}
+          ${roomPaths.map((p) => `<path class="l-room" d="${p}"/>`).join('')}
+          <path class="l-set" d="${setPath}"/>
+          <path class="l-in" d="${inPath}"/>
+          <g id="heat-hover" style="display: none"><line class="cross" y1="${T}" y2="${bottom}"/><circle class="dot" r="4.5"/></g>
+          <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" id="heat-hit"/>
+        </svg>`;
+
+        // Touch or point: what it was at that time
+        const svg = box.querySelector('svg');
+        const hover = svg.querySelector('#heat-hover');
+        const show = (ev) => {
+          const r = svg.getBoundingClientRect();
+          const X = ((ev.clientX - r.left) / r.width) * W;
+          const t = d.start + ((X - L) / (W - L - R)) * (d.end - d.start);
+          let best = null;
+          for (const p of pts) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+          if (!best || Math.abs(best.t - t) > HEAT_GAP) return;
+          hover.style.display = '';
+          hover.querySelector('line').setAttribute('x1', x(best.t));
+          hover.querySelector('line').setAttribute('x2', x(best.t));
+          hover.querySelector('circle').setAttribute('cx', x(best.t));
+          hover.querySelector('circle').setAttribute('cy', y(best.in));
+          const near = (ps) => ps.reduce((a, q) => (!a || Math.abs(q[0] - best.t) < Math.abs(a[0] - best.t) ? q : a), null);
+          const roomText = rooms
+            .map(([n, ps]) => [n, near(ps)])
+            .filter(([, q]) => q && Math.abs(q[0] - best.t) <= HEAT_GAP)
+            .map(([n, q]) => `${n} ${q[1].toFixed(1)}°`);
+          const s = set(best);
+          $('heat-read').textContent = [hhmm(best.t), `thermostat ${best.in.toFixed(1)}°`, s != null ? `set to ${s}°` : 'off', best.on ? 'heating on' : null, best.out != null ? `outside ${best.out}°` : null, ...roomText].filter(Boolean).join(' · ');
+        };
+        const hide = () => {
+          hover.style.display = 'none';
+          $('heat-read').textContent = summary || ' ';
+        };
+        svg.addEventListener('pointerdown', show);
+        svg.addEventListener('pointermove', show);
+        svg.addEventListener('pointerleave', hide);
+        svg.addEventListener('pointerup', (ev) => ev.pointerType !== 'mouse' && setTimeout(hide, 2500));
+      }
+
+      $('heat-prev').onclick = () => {
+        if (!heatDay) return;
+        heatDate = shiftDay(heatDay.date, -1);
+        loadHeatDay(true);
+      };
+      $('heat-next').onclick = () => {
+        if (!heatDay) return;
+        const n = shiftDay(heatDay.date, 1);
+        heatDate = n >= heatDay.today ? null : n;
+        loadHeatDay(true);
+      };
+      $('heat-box').ontoggle = () => {
+        localStorage.setItem('heatOpen', $('heat-box').open ? '1' : '');
+        if ($('heat-box').open) loadHeatDay(true);
+      };
+      $('heat-box').open = !!localStorage.getItem('heatOpen');
+
+      // --- sections -------------------------------------------------------------------
+
+      function renderAway() {
+        const a = data.away;
+        const el = $('away');
+        if (!a) {
+          el.hidden = true;
+          return;
+        }
+        el.hidden = false;
+        const cams = data.cameras;
+        let detail = '';
+        if (a.armed && a.leaving) detail = `${a.night ? 'Going up' : 'Leaving'}: movement counts from ${hhmm(a.armed_until)}`;
+        else if (a.since) detail = `${a.night ? 'On' : a.armed ? 'Armed' : 'Disarmed'} ${when(a.since)}`;
+        if (a.night) detail += ` · upstairs ignored · ends ${hhmm(a.night_ends)}`;
+        const events = (a.events || []).slice(0, 4);
+        el.innerHTML = `
+          <h2>Away mode</h2>
+          <div class="between">
+            <div>
+              <div class="state ${a.armed ? 'armed' : 'off'}">${a.night ? 'Night mode' : a.armed ? 'Armed' : 'Disarmed'}</div>
+              <p class="sub" id="away-detail">${esc(detail)}</p>
+            </div>
+            ${cams ? `<span class="pill ${cams.armed ? 'bad' : ''}" title="${esc(cams.status)}">Cameras ${cams.armed ? 'armed' : 'off'}</span>` : ''}
+          </div>
+          ${a.pending ? `<div class="alarm">Movement on the ${esc(a.pending.source)}. Alarm in <span id="alarm-in">${countdown(a.pending.alarm_at)}</span></div>` : ''}
+          <div style="margin-top: 14px">
+            <button class="big ${a.armed ? 'disarm' : 'arm'}" id="away-btn">${a.armed ? 'Disarm' : 'Arm the house'}</button>
+            ${a.armed ? '' : '<button class="big arm" id="night-btn" style="margin-top: 10px">Night mode</button>'}
+          </div>
+          ${cams && cams.status ? `<p class="muted" style="margin-top: 8px">${esc(cams.status)}</p>` : ''}
+          ${events.length ? `<ul class="events">${events.map((e) => `<li><time>${esc(when(e.t))}</time><span>${esc(e.text)}</span></li>`).join('')}</ul>` : ''}
+        `;
+        if ($('night-btn'))
+          $('night-btn').onclick = async (ev) => {
+            ev.target.disabled = true;
+            try {
+              data.away = await api('/api/security', { method: 'PUT', body: JSON.stringify({ armed: true, night: true }) });
+              toast('Night mode on: upstairs is ignored');
+              render();
+              setTimeout(load, 3000);
+            } catch (e) {
+              toast(e.message, true);
+              ev.target.disabled = false;
+            }
+          };
+        $('away-btn').onclick = async (ev) => {
+          const arming = !a.armed;
+          ev.target.disabled = true;
+          try {
+            data.away = await api('/api/security', { method: 'PUT', body: JSON.stringify({ armed: arming }) });
+            toast(arming ? 'House armed' : 'House disarmed');
+            render();
+            setTimeout(load, 3000); // the cameras follow a moment later
+          } catch (e) {
+            toast(e.message, true);
+            ev.target.disabled = false;
+          }
+        };
+      }
+
+      function renderPeople() {
+        const people = data.people || [];
+        $('people-card').hidden = !people.length;
+        $('people').innerHTML = people
+          .map(
+            (p) => `<div class="person ${p.home ? 'home' : ''}">
+              <div class="avatar">${esc((p.name || '?')[0])}</div>
+              <div><b>${esc(p.name)}</b><span>${p.home ? 'Home' : 'Out'}${p.since ? ' · ' + esc(when(p.since)) : ''}</span></div>
+            </div>`,
+          )
+          .join('') + (data.presence_ok ? '' : '<p class="muted" style="width: 100%">The Pi is off the home network, so this may be out of date.</p>');
+      }
+
+      function renderHeating() {
+        const el = $('heating');
+        const zones = data.thermostats || [];
+        el.hidden = !zones.length;
+        if (!zones.length) return;
+        el.innerHTML =
+          '<h2>Heating</h2>' +
+          zones
+            .map((z) => {
+              const on = z.mode !== 'OFF';
+              const shown = pendingTarget[z.id] ?? z.target;
+              const modeText = z.mode === 'BOOST' ? `Boost · ${z.boost_minutes} min left` : z.mode === 'SCHEDULE' ? 'Schedule' : z.mode === 'MANUAL' ? 'Manual' : 'Off';
+              return `<div class="thermo" data-id="${esc(z.id)}">
+                <div class="between">
+                  <div>
+                    <div class="now">${temp(z.current)}<small> now</small></div>
+                    <p class="sub" style="margin-top: 6px">${esc(z.name)} · ${esc(modeText)}
+                      ${z.heating ? '<span class="pill warm" style="margin-left: 4px">Heating</span>' : ''}</p>
+                  </div>
+                  <button class="switch" role="switch" aria-checked="${on}" aria-label="Heating on" data-act="toggle"></button>
+                </div>
+                ${spark('zone:' + z.name)}
+                ${
+                  on
+                    ? `<div class="stepper">
+                        <button data-act="down" aria-label="Cooler">−</button>
+                        <div class="target ${pendingTarget[z.id] != null ? 'pending' : ''}"><b>${temp(shown)}</b><span>${pendingTarget[z.id] != null ? 'setting…' : 'set to'}</span></div>
+                        <button data-act="up" aria-label="Warmer">+</button>
+                      </div>`
+                    : '<p class="muted" style="margin: 12px 0 10px">Off. The thermostat only comes on to stop the pipes freezing.</p>'
+                }
+                <div class="row">
+                  ${z.mode === 'BOOST' ? '<button data-act="cancel_boost">Cancel boost</button>' : '<button data-act="boost">Boost 1 hour</button>'}
+                </div>
+              </div>`;
+            })
+            .join('') +
+          (data.assistant && data.assistant.mode !== 'off' && data.assistant.status
+            ? `<p class="muted" style="margin-top: 10px">Heating assistant (${esc(data.assistant.mode)}): ${esc(data.assistant.status)}</p>`
+            : '') +
+          boilerLine();
+        const tb = $('boiler-topped');
+        if (tb) tb.onclick = () => toppedUp(tb);
+        el.querySelectorAll('.thermo').forEach((box) => {
+          const z = zones.find((x) => x.id === box.dataset.id);
+          box.querySelectorAll('button[data-act]').forEach((b) => (b.onclick = () => heatingAction(z, b.dataset.act, b)));
+        });
+      }
+
+      // The boiler's pressure (backend/core/boiler.py): heating hours since it was last topped up,
+      // against how long the time before lasted.
+      function boilerLine() {
+        const b = data.boiler;
+        const when = b ? new Date(b.last * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+        const text = b
+          ? `Boiler topped up ${esc(when)}: ${Math.round(b.since_h)} h of heating since` + (b.before_h ? ` (last time it lasted ${Math.round(b.before_h)} h)` : '')
+          : 'No boiler top-up recorded yet';
+        return `<div class="between" style="margin-top: 12px"><p class="muted" style="margin: 0">${text}</p>
+          <button id="boiler-topped" style="flex: none; margin-left: 10px">Topped up</button></div>`;
+      }
+      async function toppedUp(btn) {
+        if (!confirm('Record that the boiler was topped up just now?')) return;
+        btn.disabled = true;
+        try {
+          const r = await api('/api/heating/topped-up', { method: 'POST', body: JSON.stringify({}) });
+          data.boiler = r.summary;
+          toast(r.heating_h ? `Recorded: ${Math.round(r.heating_h)} h of heating since the last top-up` : 'Recorded');
+        } catch (e) {
+          toast(e.message, true);
+        }
+        render();
+      }
+
+      // Keep a room warm (backend/providers/room_hold.py): the room's own sensor steers the Hall thermostat.
+      let holdPick = { room: null, target: 21, hours: 4 };
+      function renderHold() {
+        const H = data.hold;
+        const el = $('hold');
+        el.hidden = !H || (!H.hold && !(H.rooms || []).length);
+        if (el.hidden) return;
+        const h = H.hold;
+        if (h) {
+          el.innerHTML = `<h2>Keeping a room warm</h2>
+            <div class="between"><div><div class="now">${temp(h.room_temp)}<small> in the ${esc(h.room)}</small></div>
+              <p class="sub" style="margin-top: 6px">Kept at ${temp(h.target)} until ${hhmm(h.until)}
+              ${h.phase === 'heat' ? '<span class="pill warm" style="margin-left: 4px">Heating</span>' : '· warm enough'}</p></div></div>
+            ${h.note ? `<p class="muted">${esc(h.note)}</p>` : ''}
+            <p class="muted">Changing the thermostat above stops this.</p>
+            <div class="row"><button id="hold-stop">Stop: put the thermostat back</button></div>`;
+          $('hold-stop').onclick = (e) => holdApi('DELETE', null, `Stopped keeping the ${h.room} warm`, e.target);
+          return;
+        }
+        if (!H.rooms.includes(holdPick.room)) holdPick.room = H.rooms[0];
+        const reading = (data.rooms || []).find((r) => r.name === holdPick.room);
+        const hours = [[1, '1 h'], [2, '2 h'], [4, '4 h'], [8, '8 h'], [24, 'All day']];
+        el.innerHTML = `<h2>Keep a room warm</h2>
+          <p class="muted">Heat the house until this room is warm, whatever the Hall says.</p>
+          <div class="chips">${H.rooms.map((r) => `<button aria-pressed="${r === holdPick.room}" data-hroom="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+          <div class="stepper"><button data-hstep="-0.5" aria-label="Cooler">−</button>
+            <div class="target"><b>${temp(holdPick.target)}</b><span>${reading && reading.temperature != null ? `${temp(reading.temperature)} now` : 'keep at'}</span></div>
+            <button data-hstep="0.5" aria-label="Warmer">+</button></div>
+          <div class="chips">${hours.map(([v, t]) => `<button aria-pressed="${holdPick.hours === v}" data-hhours="${v}">${t}</button>`).join('')}</div>
+          <div class="row"><button id="hold-go">Keep the ${esc(holdPick.room)} at ${temp(holdPick.target)}</button></div>`;
+        el.querySelectorAll('[data-hroom]').forEach((b) => (b.onclick = () => { holdPick.room = b.dataset.hroom; renderHold(); }));
+        el.querySelectorAll('[data-hstep]').forEach((b) => (b.onclick = () => { holdPick.target = Math.min(24, Math.max(15, holdPick.target + Number(b.dataset.hstep))); renderHold(); }));
+        el.querySelectorAll('[data-hhours]').forEach((b) => (b.onclick = () => { holdPick.hours = Number(b.dataset.hhours); renderHold(); }));
+        $('hold-go').onclick = (e) => holdApi('POST', { room: holdPick.room, target: holdPick.target, hours: holdPick.hours }, `Keeping the ${holdPick.room} at ${temp(holdPick.target)}`, e.target);
+      }
+      async function holdApi(method, body, label, btn) {
+        btn.disabled = true;
+        try {
+          data.hold = await api('/api/heating/hold', { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+          toast(label);
+          setTimeout(load, 2500);
+        } catch (e) {
+          toast(e.message, true);
+        }
+        render();
+      }
+
+      async function changeZone(z, body, label) {
+        try {
+          const hive = await api(`/api/hive/zones/${encodeURIComponent(z.id)}`, { method: 'PUT', body: JSON.stringify(body) });
+          data.thermostats = (hive.zones || []).filter((x) => x.online);
+          toast(label);
+        } catch (e) {
+          toast(e.message, true);
+        }
+        render();
+      }
+
+      function heatingAction(z, act, btn) {
+        if (act === 'up' || act === 'down') {
+          const cur = pendingTarget[z.id] ?? z.target ?? 19;
+          const next = Math.min(28, Math.max(7, cur + (act === 'up' ? 0.5 : -0.5)));
+          pendingTarget[z.id] = next;
+          renderHeating();
+          // Wait for the taps to stop, then send the one change.
+          clearTimeout(sendTimers[z.id]);
+          sendTimers[z.id] = setTimeout(async () => {
+            const target = pendingTarget[z.id];
+            if (target === z.target) {
+              delete pendingTarget[z.id];
+              renderHeating();
+              return;
+            }
+            await changeZone(z, { action: 'target', target }, `Set to ${temp(target)}`);
+            delete pendingTarget[z.id];
+            renderHeating();
+          }, 1200);
+          return;
+        }
+        btn.disabled = true;
+        if (act === 'toggle') changeZone(z, { action: z.mode === 'OFF' ? 'on' : 'off' }, z.mode === 'OFF' ? 'Heating on' : 'Heating off');
+        else if (act === 'boost') changeZone(z, { action: 'boost', minutes: 60 }, 'Boosting for an hour');
+        else if (act === 'cancel_boost') changeZone(z, { action: 'cancel_boost' }, 'Boost cancelled');
+      }
+
+      function renderRooms() {
+        const tiles = [];
+        for (const r of data.rooms || []) {
+          tiles.push(`<div class="tile"><div class="name">${esc(r.name)}</div>
+            <div class="val">${r.stale ? '–' : temp(r.temperature)}${r.humidity != null && !r.stale ? `<small>${Math.round(r.humidity)}%</small>` : ''}</div>
+            ${spark('temp:' + r.name)}${spark('hum:' + r.name, 'small')}</div>`);
+        }
+        const o = data.outside;
+        if (o && o.temp != null)
+          tiles.push(`<div class="tile"><div class="name">Outside ${weatherIcon(o.code, o.is_day)}</div>
+            <div class="val">${Math.round(o.temp)}°${o.feels_like != null ? `<small>feels ${Math.round(o.feels_like)}°</small>` : ''}</div>
+            ${spark('temp:Outside')}</div>`);
+        $('rooms-card').hidden = !tiles.length;
+        $('rooms').innerHTML = tiles.join('');
+      }
+
+      function weatherIcon(code, day) {
+        if (code == null) return '';
+        if (code === 0) return day ? '☀️' : '🌙';
+        if (code <= 2) return day ? '🌤️' : '☁️';
+        if (code === 3) return '☁️';
+        if (code <= 48) return '🌫️';
+        if (code <= 67 || (code >= 80 && code <= 82)) return '🌧️';
+        if (code <= 77 || code === 85 || code === 86) return '❄️';
+        return '⛈️';
+      }
+
+      function bikeHtml(b) {
+        if (!b) return '';
+        const line = [
+          !b.home ? `Out${b.left_at ? ` since ${when(b.left_at)}` : ''}` : '',
+          b.week_km ? `${b.week_km} km this week` : b.odometer_km != null ? `${Math.round(b.odometer_km).toLocaleString('en-GB')} km in all` : '',
+        ].filter(Boolean).join(' · ');
+        return `<div style="margin-bottom: 6px">
+          <div class="between"><b>🚲 ${esc(b.name || 'Bike')}</b>${b.battery != null ? `<span class="pill ${b.low ? 'warm' : 'good'}">${b.battery}%${b.low ? ': charge it' : ''}</span>` : ''}</div>
+          ${line ? `<p class="sub" style="margin-top: 4px">${esc(line)}</p>` : ''}</div>`;
+      }
+
+      function renderAppliances() {
+        const list = data.appliances || [];
+        const el = $('appliances');
+        el.hidden = !list.length && !data.bike;
+        if (el.hidden) return;
+        el.innerHTML =
+          '<h2>Appliances</h2>' + bikeHtml(data.bike) +
+          list
+            .map((a) => {
+              const running = a.state === 'running';
+              const s = a.supplies;
+              const last = a.last;
+              let line = !a.seen
+                ? 'Waiting for its sensor: pair it on the admin page'
+                : running
+                ? `Running since ${hhmm(a.since)}${a.power != null ? ` · ${Math.round(a.power)} W` : ''}`
+                : last
+                  ? `Last finished ${when(last.end)} · ${last.minutes} min${last.pence != null ? ` · ${Math.round(last.pence)}p` : ''}`
+                  : 'Idle';
+              const due = (s && s.due) || [];
+              return `<div style="margin-bottom: 6px">
+                <div class="between"><b>${esc(a.name)}</b>
+                  <span class="pill ${running ? 'warm' : a.state === 'finished' ? 'good' : ''}">${running ? 'Running' : a.state === 'finished' ? 'Finished' : 'Idle'}</span></div>
+                <p class="sub" style="margin-top: 4px">${esc(line)}</p>
+                ${spark('power:' + a.name)}
+                ${s && s.tablets != null ? `<p class="muted">${s.tablets} tablets left${s.low ? ' · running low' : ''}</p>` : ''}
+                ${
+                  due.length
+                    ? `<div class="chips">${due
+                        .map((d) => `<button data-app="${esc(a.name)}" data-top="${esc(d)}">${d === 'salt' ? 'Salt' : 'Rinse aid'} topped up</button>`)
+                        .join('')}</div><p class="muted" style="margin-top: 4px">Due: ${due.map((d) => (d === 'salt' ? 'salt' : 'rinse aid')).join(' and ')}</p>`
+                    : ''
+                }
+              </div>`;
+            })
+            .join('');
+        el.querySelectorAll('button[data-top]').forEach(
+          (b) =>
+            (b.onclick = async () => {
+              b.disabled = true;
+              try {
+                await api(`/api/zigbee/appliances/${encodeURIComponent(b.dataset.app)}/supplies`, { method: 'PUT', body: JSON.stringify({ topped_up: b.dataset.top }) });
+                toast('Noted');
+                setTimeout(load, 1500);
+              } catch (e) {
+                toast(e.message, true);
+                b.disabled = false;
+              }
+            }),
+        );
+      }
+
+      function renderDoorbell() {
+        const d = data.doorbell;
+        const el = $('doorbell');
+        el.hidden = !d;
+        if (!d) return;
+        const ev = (d.events || [])[0];
+        const kind = (k) => (k === 'ding' ? 'Doorbell rang' : 'Movement');
+        el.innerHTML = `<h2>${esc(d.name || 'Doorbell')}</h2>
+          ${d.image ? `<img class="snap" src="${esc(d.image.url)}" alt="Latest doorbell picture" loading="lazy" onerror="this.remove()" />` : ''}
+          <div class="between">
+            <p class="sub">${ev ? `${kind(ev.kind)} ${esc(when(ev.at))}` : 'Nothing recently'}</p>
+            ${d.battery != null ? `<span class="pill ${d.battery < 25 ? 'warm' : ''}">Battery ${d.battery}%</span>` : ''}
+          </div>
+          ${d.drive ? `<p class="sub">${esc(d.drive.cars.length ? `${d.drive.cars.join(' and ')} on the drive` : 'Nothing on the drive')} · as of ${esc(when(d.drive.at))}</p>` : ''}`;
+      }
+
+      const BULB = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>';
+
+      function renderLights() {
+        const rooms = data.lights || [];
+        const el = $('lights');
+        el.hidden = !rooms.length;
+        if (!rooms.length) return;
+        const tiles = rooms.flatMap((r) =>
+          r.lamps.map((l) => {
+            // The room's name too, unless the light's own name says it ("Desk Lamp" in the Office).
+            const where = l.name.toLowerCase().includes(r.name.toLowerCase()) ? '' : `${r.name} · `;
+            const state = l.error ? 'Not answering' : l.on ? `On${r.by_motion ? ' · by movement' : ''}` : l.on === false ? 'Off' : '…';
+            return `<button class="light ${l.on ? 'on' : ''}" aria-pressed="${!!l.on}" data-room="${esc(r.name)}" data-lamp="${esc(l.name)}" data-on="${!l.on}"
+                ${l.error ? `title="${esc(l.error)}"` : ''}>
+              <span class="bulb">${BULB}</span>
+              <span><b>${esc(l.name)}</b><span class="st ${l.error ? 'bad' : ''}">${esc(where + state)}</span></span>
+            </button>`;
+          }),
+        );
+        // Colour lights (the Office's strip): a colour, a white, brightness, an effect.
+        const TINTS = [
+          ['Warm white', { temp: 2700 }, 'rgb(255,176,102)'], ['Daylight', { temp: 5500 }, 'rgb(255,228,226)'],
+          ['Red', { hue: 0 }], ['Orange', { hue: 25 }], ['Yellow', { hue: 50 }], ['Green', { hue: 120 }],
+          ['Teal', { hue: 175 }], ['Blue', { hue: 230 }], ['Purple', { hue: 275 }], ['Pink', { hue: 320 }],
+        ];
+        const tintOn = (c, t) =>
+          !(c.effect && c.effect !== 'Off') &&
+          (t.temp ? !!c.temp && Math.abs(c.temp - t.temp) < 600 : !c.temp && c.saturation > 60 && Math.min(Math.abs(c.hue - t.hue), 360 - Math.abs(c.hue - t.hue)) < 10);
+        const colours = rooms.flatMap((r) =>
+          r.lamps
+            .filter((l) => l.colour && !l.error)
+            .map((l) => {
+              const c = l.colour;
+              const fx = (c.effects || []).map((e) => `<option ${c.effect === e ? 'selected' : ''}>${esc(e)}</option>`).join('');
+              return `<div class="colours" data-room="${esc(r.name)}" data-for="${esc(l.name)}">
+                <p class="muted">${esc(l.name)}: colour${l.on ? '' : ' (choosing one switches it on)'}</p>
+                <div class="swatches">${TINTS.map(([name, t, css], i) => `<button class="swatch ${tintOn(c, t) ? 'on' : ''}" data-tint="${i}" title="${name}" aria-label="${name}" style="background:${css || `hsl(${t.hue},100%,50%)`}"></button>`).join('')}
+                  <label class="swatch any" title="Any colour"><input type="color" data-pick value="#ff7ad9"></label></div>
+                <div class="between colour-row"><span class="muted">Brightness</span><input type="range" min="1" max="100" value="${c.brightness || 100}" data-bri><b>${c.brightness || 100}%</b></div>
+                ${fx ? `<div class="between colour-row"><span class="muted">Effect</span><select data-fx><option value="Off" ${!c.effect || c.effect === 'Off' ? 'selected' : ''}>None</option>${fx}</select></div>` : ''}
+              </div>`;
+            }),
+        );
+        const sensed = rooms.filter((r) => r.sensor);
+        const moves = sensed.map((r) => {
+          const seen = r.occupied ? 'now' : r.motion_at ? when(r.motion_at) : '';
+          return `<button aria-pressed="${!!r.auto}" data-auto="${esc(r.name)}" title="${r.auto ? 'Movement switches the lights' : 'Movement leaves the lights alone'}">
+            ${r.auto ? '✓ ' : ''}${esc(r.name)}${seen ? ` <span class="muted">· ${esc(seen)}</span>` : ''}</button>`;
+        });
+        const held = sensed.filter((r) => r.held_off).map((r) => r.name);
+        const quiet = sensed
+          .filter((r) => r.sensor_quiet_since)
+          .map((r) => `<p class="muted">⚠ ${esc(r.name)}'s motion sensor hasn't reported since ${esc(when(r.sensor_quiet_since))}. Press its button, or check its battery and that it's within range.</p>`);
+        el.innerHTML =
+          '<h2>Lights</h2>' +
+          `<div class="lights">${tiles.join('')}</div>` +
+          colours.join('') +
+          (sensed.length
+            ? `<p class="muted" style="margin-top: 12px">On with movement when it's dark, off ${sensed[0].off_minutes} min after:</p><div class="chips">${moves.join('')}</div>` +
+              (held.length ? `<p class="muted">${esc(held.join(', '))}: switched off by hand, so not by movement for now.</p>` : '') +
+              quiet.join('')
+            : '');
+        const send = async (room, body, label) => {
+          try {
+            const d = await api(`/api/lights/${encodeURIComponent(room)}`, { method: 'PUT', body: JSON.stringify(body) });
+            data.lights = d.rooms || data.lights;
+            toast(label);
+          } catch (e) {
+            toast(e.message, true);
+          }
+          renderLights();
+        };
+        el.querySelectorAll('button[data-lamp]').forEach((b) => {
+          b.onclick = () => {
+            b.disabled = true;
+            const on = b.dataset.on === 'true';
+            send(b.dataset.room, { on, lamp: b.dataset.lamp }, `${b.dataset.lamp} ${on ? 'on' : 'off'}`);
+          };
+        });
+        el.querySelectorAll('.colours').forEach((box) => {
+          const room = box.dataset.room, lamp = box.dataset.for;
+          box.querySelectorAll('[data-tint]').forEach((b) => {
+            b.onclick = () => {
+              b.disabled = true;
+              const [name, t] = TINTS[+b.dataset.tint];
+              send(room, { lamp, ...(t.temp ? { temp: t.temp } : { hue: t.hue, saturation: 100 }) }, `${lamp}: ${name.toLowerCase()}`);
+            };
+          });
+          const pick = box.querySelector('[data-pick]');
+          pick.onchange = () => {
+            const [r, g, b] = [1, 3, 5].map((i) => parseInt(pick.value.slice(i, i + 2), 16) / 255);
+            const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+            let h = 0;
+            if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+            send(room, { lamp, hue: Math.round((h * 60 + 360) % 360), saturation: Math.round(mx ? (d / mx) * 100 : 0) }, `${lamp}: new colour`);
+          };
+          const bri = box.querySelector('[data-bri]');
+          bri.oninput = () => (bri.nextElementSibling.textContent = `${bri.value}%`);
+          bri.onchange = () => send(room, { lamp, brightness: +bri.value }, `${lamp}: ${bri.value}%`);
+          const fx = box.querySelector('[data-fx]');
+          if (fx) fx.onchange = () => send(room, { lamp, effect: fx.value }, fx.value === 'Off' ? `${lamp}: no effect` : `${lamp}: ${fx.value}`);
+        });
+        el.querySelectorAll('button[data-auto]').forEach((b) => {
+          b.onclick = () => {
+            b.disabled = true;
+            const auto = b.getAttribute('aria-pressed') !== 'true';
+            send(b.dataset.auto, { auto }, auto ? `${b.dataset.auto}: on with movement` : `${b.dataset.auto}: movement won't switch the lights`);
+          };
+        });
+      }
+
+      // Rain (the sensor outside) and the washing on the line, March to September.
+      function renderWashing() {
+        const r = data.rain;
+        const el = $('washing');
+        el.hidden = !r || (!r.season && !r.raining && !r.sensor.known);
+        if (el.hidden) return;
+        const rain = r.raining ? `Raining since ${hhmm(r.since)}` : r.wet_sensor ? "Dry · the sensor's wet, but no rain measured" : r.last_rain ? `Dry · last rain ${esc(when(r.last_rain.end))}` : r.sensor.known ? 'Dry' : "The rain sensor hasn't reported yet";
+        const notes = (r.alerts || []).map((a) => `<p class="sub"><b>${esc(a.title)}</b></p>`).join('');
+        const btn = r.season ? `<button id="wash-btn">${r.washing.out ? 'In' : 'Washing out'}</button>` : '';
+        const light = r.light ? `<p class="sub">Light outside: ${Math.round(r.light.lux).toLocaleString()} lx</p>${spark('light:Outside')}` : '';
+        el.innerHTML = `<h2>${r.washing.out ? `Washing out since ${hhmm(r.washing.since)}` : 'Rain'}</h2><div class="between"><p class="sub">${rain}</p>${btn}</div>${notes}${light}`;
+        const b = $('wash-btn');
+        if (b)
+          b.onclick = async () => {
+            b.disabled = true;
+            try {
+              const out = !r.washing.out;
+              await api('/api/rain/washing', { method: 'POST', body: JSON.stringify({ out }) });
+              toast(out ? "Washing out: you'll be told if rain's coming" : 'Washing in');
+              setTimeout(load, 1500);
+            } catch (e) {
+              toast(e.message, true);
+              b.disabled = false;
+            }
+          };
+      }
+
+      // The TVs: an LG TV switches itself on and off; a Chromecast's TV only with an IR blaster
+      // (can_power: the Office's), which also picks the PlayStation's input.
+      function renderTv() {
+        const tvs = (data.tvs || []).filter((t) => t.kind === 'lg' || t.can_power || t.on);
+        const el = $('tv');
+        el.hidden = !tvs.length;
+        if (!tvs.length) return;
+        const what = (t) => (!t.on ? 'off' : t.playing ? [t.playing.app, t.playing.title, t.playing.subtitle].filter(Boolean).join(': ') : t.dashboard ? (t.view === 'dos' ? 'showing the DOS dashboard' : t.view === 'teletext' ? 'showing Teletext / Ceefax' : 'showing the dashboard') : 'on');
+        const name = (t) => (t.kind === 'lg' ? 'The LG TV' : t.can_power ? 'The Office TV' : esc(t.name));
+        el.innerHTML =
+          '<h2>TV</h2>' +
+          tvs
+            .map((t) => {
+              const power = t.kind === 'lg' || t.can_power;
+              const b = (w, label) => `<button data-tv="${esc(t.id)}" data-do="${w}">${label}</button>`;
+              const views = t.can_power ? [t.view && t.view !== 'normal' ? b('normal', 'Normal') : '', t.view !== 'dos' ? b('dos', 'DOS') : '', t.view !== 'teletext' ? b('teletext', 'Teletext') : ''].filter(Boolean).join(' ') : '';
+              const btns = [power && !t.on ? b('show', 'Turn on') : '', t.on && !t.dashboard ? b('show', 'Dashboard') : '', t.can_power ? b('playstation', 'PlayStation') : '', views, power && t.on ? b('off', 'Turn off') : ''].join(' ');
+              return `<div class="between"><p class="sub">${name(t)}: ${esc(what(t))}</p><span>${btns}</span></div>`;
+            })
+            .join('');
+        el.querySelectorAll('button[data-tv]').forEach(
+          (b) =>
+            (b.onclick = async () => {
+              el.querySelectorAll('button').forEach((x) => (x.disabled = true));
+              toast(b.dataset.do === 'off' ? 'Switching the TV off…' : ['dos', 'teletext', 'normal'].includes(b.dataset.do) ? 'Switching the dashboard…' : 'Switching the TV on… (half a minute)');
+              try {
+                await api(`/api/tv/${encodeURIComponent(b.dataset.tv)}/${b.dataset.do}`, { method: 'POST' });
+                toast({ show: 'On the TV: the dashboard', playstation: 'TV on the PlayStation', off: 'TV off', dos: 'The TV shows the DOS dashboard', teletext: 'The TV shows Teletext / Ceefax', normal: 'The TV shows the normal dashboard' }[b.dataset.do]);
+              } catch (e) {
+                toast(e.message, true);
+              }
+              setTimeout(load, 3000);
+            }),
+        );
+      }
+
+      function render() {
+        renderAway();
+        renderPeople();
+        renderHeating();
+        renderHold();
+        $('heat-history').hidden = !(data.thermostats || []).length;
+        if ($('heat-box').open && !heatDate) loadHeatDay(); // today's: new readings every 5 minutes
+        renderRooms();
+        renderAppliances();
+        renderDoorbell();
+        $('echo').hidden = !data.echo;
+        renderTv();
+        renderWashing();
+        renderLights();
+      }
+
+      // --- loading ----------------------------------------------------------------------
+
+      let lastOk = 0;
+      async function load() {
+        try {
+          const d = await api('/api/phone');
+          clockSkew = d.now - Date.now() / 1000;
+          data = d;
+          lastOk = Date.now();
+          showApp();
+          render();
+          if (await loadHistory()) render();
+          loadLogbook();
+          loadFaces();
+        } catch (e) {
+          if (e.message !== 'Signed out' && !data) {
+            $('login').hidden = true;
+            $('offline').hidden = false;
+          }
+        }
+        updateLive();
+      }
+
+      function updateLive() {
+        const live = $('live');
+        const age = (Date.now() - lastOk) / 1000;
+        const stale = !lastOk || age > 35;
+        live.classList.toggle('stale', stale);
+        live.textContent = stale ? (lastOk ? `Updated ${Math.round(age / 60)} min ago` : "Can't reach home") : 'Live';
+      }
+
+      // Ticking countdowns between loads.
+      setInterval(() => {
+        updateLive();
+        if (data && data.away && data.away.pending && $('alarm-in')) $('alarm-in').textContent = countdown(data.away.pending.alarm_at);
+      }, 1000);
+
+      let poll;
+      function startPolling() {
+        clearInterval(poll);
+        poll = setInterval(() => document.visibilityState === 'visible' && load(), POLL_MS);
+      }
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && load());
+
+      function showLogin() {
+        $('app').hidden = true;
+        $('login').hidden = false;
+        clearInterval(poll);
+        setTimeout(() => $('password').focus(), 50);
+      }
+      function showApp() {
+        $('offline').hidden = true;
+        if ($('app').hidden) {
+          $('login').hidden = true;
+          $('app').hidden = false;
+          startPolling();
+        }
+      }
+
+      $('login-form').onsubmit = async (e) => {
+        e.preventDefault();
+        $('login-error').textContent = '';
+        try {
+          await api('/api/phone/login', { method: 'POST', body: JSON.stringify({ password: $('password').value }) });
+          $('password').value = '';
+          await load();
+        } catch (err) {
+          $('login-error').textContent = err.message;
+        }
+      };
+      $('logout').onclick = async () => {
+        await fetch('/api/phone/logout', { method: 'POST' });
+        data = null;
+        showLogin();
+      };
+
+      async function say(text) {
+        text = text.trim();
+        if (!text) return;
+        try {
+          await api('/api/phone/say', { method: 'POST', body: JSON.stringify({ text }) });
+          toast('Said on the Echo');
+          $('say-text').value = '';
+        } catch (e) {
+          toast(e.message, true);
+        }
+      }
+      $('say-form').onsubmit = (e) => {
+        e.preventDefault();
+        say($('say-text').value);
+      };
+      $('say-chips').innerHTML = QUICK_SAYINGS.map((s) => `<button type="button">${esc(s)}</button>`).join('');
+      $('say-chips').querySelectorAll('button').forEach((b) => (b.onclick = () => say(b.textContent)));
+
+      load();
+      // With the manifest, lets Chrome install this as an app (over HTTPS only).
+      if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/phone-sw.js', { scope: '/phone' }).catch(() => {});
+    </script>
+  </body>
+</html>

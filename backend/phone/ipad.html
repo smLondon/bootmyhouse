@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The old iPad's page (iPad 4, iOS 10.3, Safari 10.1, 1024x768 points). Plain ES5 and old CSS
+         on purpose: no arrow functions, template strings, let/const, fetch, or flexbox gap. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="House" />
+    <link rel="apple-touch-icon" href="/phone/icon-192.png" />
+    <title>House</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { height: 100%; background: #0b0f17; color: #e8edf5; overflow: hidden; }
+      body { font-family: -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 17px; -webkit-text-size-adjust: 100%; -webkit-user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); }
+      button { font: inherit; color: inherit; border: 0; background: #222b3a; border-radius: 12px; padding: 0 14px; height: 52px; touch-action: manipulation; cursor: pointer; }
+      button:active { background: #2f3b50; }
+      button[disabled] { opacity: 0.45; }
+      input { font: inherit; color: #e8edf5; background: #0b0f17; border: 1px solid #2c3647; border-radius: 12px; height: 52px; padding: 0 14px; -webkit-user-select: text; }
+      .muted { color: #8b95a7; }
+      .small { font-size: 14px; }
+      .hidden { display: none !important; }
+      .i { width: 1.15em; height: 1.15em; vertical-align: -0.22em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+      #app { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; height: 100%; }
+
+      /* --- top bar --- */
+      #top { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 92px; padding: 0 20px; border-bottom: 1px solid #1c2431; -webkit-flex-shrink: 0; flex-shrink: 0; }
+      #time { font-size: 58px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
+      #date { font-size: 15px; color: #8b95a7; margin-top: 4px; }
+      #stale { font-size: 13px; line-height: 1.2; color: #ff9f0a; }
+      .clock { width: 200px; }
+      .hcell { margin-left: 22px; padding-left: 22px; border-left: 1px solid #1c2431; line-height: 1.3; }
+      .hcell .big { font-size: 26px; }
+      #people { -webkit-flex: 1; flex: 1; }
+      #people { min-width: 0; overflow: hidden; }
+      .person { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 30px; }
+      .av { display: inline-block; width: 26px; height: 26px; border-radius: 13px; text-align: center; line-height: 22px; font-weight: 600; font-size: 13px; color: #fff; border: 2px solid #34c759; margin-right: 7px; vertical-align: middle; }
+      .person.out .av { border-color: transparent; opacity: 0.35; }
+      .person.out .name { color: #8b95a7; }
+      #sound { width: 52px; padding: 0; margin-right: 10px; font-size: 22px; background: #151b26; color: #8b95a7; }
+      #sound.on { color: #9fd0ff; }
+      #dos, #teletext { display: block; width: 52px; margin-right: 10px; line-height: 44px; text-align: center; font-family: Menlo, Courier, monospace; font-size: 14px; color: #5b6577; text-decoration: none; border-radius: 10px; background: #151b26; }
+      #sound.wait { color: #ffc94d; -webkit-animation: blink 2s infinite; animation: blink 2s infinite; }
+      #alarm-pill { white-space: nowrap; padding: 10px 16px; border-radius: 22px; font-weight: 600; font-size: 16px; background: #1d3a2a; color: #7ee2a0; }
+      #alarm-pill.armed { background: #4a1d1d; color: #ff8a80; }
+      #alarm-pill.night { background: #262650; color: #b3b3ff; }
+      #alarm-pill.pending { background: #ff453a; color: #fff; -webkit-animation: blink 1s infinite; animation: blink 1s infinite; }
+      @-webkit-keyframes blink { 50% { opacity: 0.4; } }
+      @keyframes blink { 50% { opacity: 0.4; } }
+
+      /* --- alerts, under the top bar --- */
+      #alerts { -webkit-flex-shrink: 0; flex-shrink: 0; padding: 10px 14px 0; }
+      .alert { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; border-radius: 12px; padding: 0 14px; height: 40px; margin-bottom: 5px; background: #17283f; color: #bfe0ff; }
+      .alert:last-child { margin-bottom: 0; }
+      .alert .i { font-size: 22px; margin-right: 12px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+      .alert .txt { -webkit-flex: 1; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .alert .det { font-size: 14px; opacity: 0.75; margin-left: 8px; }
+      .alert.warning { background: #3a2e10; color: #ffd98a; }
+      .alert.critical { background: #a32a22; color: #fff; -webkit-animation: blink 1.4s infinite; animation: blink 1.4s infinite; }
+      .alert.critical.quiet { -webkit-animation: none; animation: none; }
+      .alert .hush { font-size: 14px; height: 34px; background: rgba(0, 0, 0, 0.25); margin-left: 10px; }
+
+      /* --- the two columns --- */
+      #main { display: -webkit-flex; display: flex; -webkit-flex: 1; flex: 1; min-height: 0; padding: 14px; }
+      #day { width: 392px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 14px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+      #panel { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
+      .card { background: #151b26; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+      .card:last-child { margin-bottom: 0; }
+      .card h2 .i { font-size: 16px; margin-right: 6px; vertical-align: -0.25em; }
+      .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #8b95a7; font-weight: 600; margin-bottom: 8px; }
+      .grow { -webkit-flex: 1; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+      /* the day */
+      .ev { display: -webkit-flex; display: flex; padding: 7px 0; border-top: 1px solid #1f2735; }
+      .ev:first-child { border-top: 0; }
+      .ev .when { width: 74px; -webkit-flex-shrink: 0; flex-shrink: 0; color: #9fb4d8; font-variant-numeric: tabular-nums; }
+      .ev .what { -webkit-flex: 1; flex: 1; min-width: 0; }
+      .ev .sub { font-size: 14px; color: #8b95a7; margin-top: 1px; }
+      .ev.past { opacity: 0.4; }
+      .ev.now .when { color: #ffc94d; }
+      .leave { color: #ffc94d; }
+      .forget li { list-style: none; padding: 3px 0 3px 16px; position: relative; }
+      .forget li:before { content: ''; position: absolute; left: 0; top: 11px; width: 6px; height: 6px; border-radius: 3px; background: #ffc94d; }
+      .hours { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; text-align: center; }
+      .hour { width: 44px; }
+      .hour .em { font-size: 22px; line-height: 1.3; }
+      .hour .pop { font-size: 12px; color: #6fb6ff; height: 15px; }
+      .prayers { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #1f2735; text-align: center; font-size: 15px; }
+      .prayers .next { color: #ffc94d; font-weight: 600; }
+
+      /* tabs */
+      #tabs { display: -webkit-flex; display: flex; margin-bottom: 12px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+      #tabs button { -webkit-flex: 1; flex: 1; margin-right: 8px; background: #151b26; color: #8b95a7; font-weight: 600; }
+      #tabs button:last-child { margin-right: 0; }
+      #tabs button.on { background: #2b4a80; color: #fff; }
+      #tabs button { white-space: nowrap; padding: 0 8px; }
+      #tabs .i { font-size: 20px; margin-right: 6px; }
+      .tab { display: none; -webkit-flex: 1; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+      .tab.on { display: block; }
+
+      /* lights */
+      .rooms { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; }
+      .room { width: 49%; background: #151b26; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; border: 2px solid transparent; }
+      .room.lit { border-color: #6b5520; background: #1f1c15; }
+      .room.pic { background-size: cover; background-position: center; background-repeat: no-repeat; padding-top: 44px; }
+      .room.pic .name { text-shadow: 0 1px 4px #000; font-size: 20px; }
+      .room.pic .top .muted { color: #d5dbe6; text-shadow: 0 1px 3px #000; }
+      .room.pic .lamp { background: rgba(16, 21, 31, 0.78); }
+      .room.pic .lamp.on { background: #ffc94d; }
+      .lamp .i { font-size: 18px; margin-right: 5px; }
+      .room .top { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: baseline; align-items: baseline; margin-bottom: 10px; }
+      .room .name { font-weight: 600; font-size: 18px; }
+      .room .lamps { display: -webkit-flex; display: flex; }
+      .lamp { -webkit-flex: 1; flex: 1; margin-right: 8px; height: 66px; font-size: 16px; text-align: left; line-height: 1.15; overflow: hidden; padding: 0 12px; }
+      .lamp:last-child { margin-right: 0; }
+      .lamp.on { background: #ffc94d; color: #241a00; }
+      .lamp.err { box-shadow: inset 0 0 0 2px #ff453a; }
+      .lamp .st { font-size: 13px; opacity: 0.75; }
+      .wide { width: 100%; }
+      .row { display: -webkit-flex; display: flex; }
+      .row > * { -webkit-flex: 1; flex: 1; margin-right: 10px; }
+      .row > *:last-child { margin-right: 0; }
+      .goodnight { background: #262650; color: #c9c9ff; }
+      .danger { background: #4a1d1d; color: #ffb3ad; }
+      .go { background: #1d3a2a; color: #9af0b6; }
+
+      /* heating and home */
+      .thermo { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+      .thermo .now .i { font-size: 32px; vertical-align: 0; margin-right: 4px; color: #4b5567; }
+      .thermo .now.hot .i { color: #ff9f43; }
+      .thermo .now { font-size: 52px; font-weight: 200; line-height: 1; margin-right: 16px; }
+      .thermo .set { -webkit-flex: 1; flex: 1; min-width: 0; }
+      .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #tab-home .stepper button { width: 54px; height: 54px; font-size: 28px; border-radius: 27px; }
+      #tab-home .stepper .target { width: 86px; font-size: 30px; }
+      #tab-home .card { padding: 10px 14px; margin-bottom: 8px; }
+      .stepper { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+      .stepper button { width: 64px; height: 64px; font-size: 32px; border-radius: 32px; padding: 0; }
+      .stepper .target { width: 110px; text-align: center; font-size: 34px; }
+      .flame { color: #ff9f43; }
+      .modes { display: -webkit-flex; display: flex; background: #0b0f17; border-radius: 14px; padding: 4px; margin-top: 10px; }
+      .modes button { height: 44px; -webkit-flex: 1; flex: 1; margin-right: 4px; background: transparent; color: #8b95a7; font-weight: 600; }
+      .modes button:last-child { margin-right: 0; }
+      .modes button.on { background: #2b4a80; color: #fff; }
+      .modes button.on.off { background: #3a3f4a; }
+      .modes button.on[disabled] { opacity: 1; }
+      .modes button.on.boost { background: #a3541b; }
+      .boostrow { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 10px; }
+      .boostrow .lbl { width: 76px; color: #ff9f43; font-weight: 600; white-space: nowrap; }
+      #tab-home .boostrow .stepper button { width: 44px; height: 44px; font-size: 24px; border-radius: 22px; }
+      #tab-home .boostrow .stepper .target { width: 66px; font-size: 21px; }
+      .boostrow .times { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; margin-left: 12px; }
+      .boostrow .times button { height: 44px; -webkit-flex: 1; flex: 1; margin-right: 8px; background: #3a2512; color: #ffc08a; padding: 0 6px; }
+      .boostrow .times button:last-child { margin-right: 0; }
+      .temps { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+      .temps > div { -webkit-flex: 1 1 16%; flex: 1 1 16%; min-width: 0; padding: 2px 0; text-align: center; border-left: 1px solid #1f2735; }
+      .temps > div:first-child { border-left: 0; }
+      .temps b { font-size: 21px; font-weight: 300; display: block; }
+      .temps .small { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+      .app { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 3px 0; min-height: 44px; border-top: 1px solid #1f2735; }
+      .app:first-of-type { border-top: 0; }
+      .app .what { -webkit-flex: 1; flex: 1; }
+      .app button { height: 40px; margin-left: 8px; font-size: 15px; }
+      .tone-on { color: #6fb6ff; }
+      .tone-done { color: #34c759; }
+      .tone-warn { color: #ffc94d; }
+
+      /* door and alarm */
+      .alarm-state { font-size: 28px; font-weight: 300; margin-bottom: 4px; }
+      .bellpic { width: 100%; height: 250px; border-radius: 12px; background-color: #000; background-position: center; background-repeat: no-repeat; background-size: cover; margin-bottom: 8px; }
+      .log li { list-style: none; padding: 5px 0; border-top: 1px solid #1f2735; font-size: 15px; display: -webkit-flex; display: flex; }
+      .log li:first-child { border-top: 0; }
+      .log time { color: #9fb4d8; width: 92px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+
+      /* TV and Echo */
+      .tv { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 8px 0; border-top: 1px solid #1f2735; }
+      .tv:first-of-type { border-top: 0; }
+      .tv .what { -webkit-flex: 1; flex: 1; }
+      .tv button { margin-left: 8px; }
+      .say { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+      .say button { margin: 0 8px 8px 0; height: 48px; }
+
+      /* overlays */
+      .over { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 10; }
+      #night { background: #000; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; color: #3a4150; }
+      #night-time { font-size: 150px; font-weight: 100; }
+      #night-sub { font-size: 20px; margin-top: 10px; }
+      #night-sub .i { margin-right: 8px; }
+      #bell { background: #000; z-index: 20; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+      #bell-pic { -webkit-flex: 1; flex: 1; background-color: #000; background-position: center; background-repeat: no-repeat; background-size: contain; }
+      #bell-bar { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 16px 20px; background: #151b26; }
+      #bell-text { -webkit-flex: 1; flex: 1; font-size: 30px; }
+      #goal { background: #c8102e; background: radial-gradient(circle at 50% 35%, #e8213f, #9b0b22 70%); color: #fff; z-index: 15; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; }
+      #athaan { background: #0a1e36; background: -webkit-linear-gradient(#0a1e36, #10213a); background: linear-gradient(#0a1e36, #10213a); z-index: 14; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+      /* The house alarm in away mode (security.py): the whole screen flashing until it's disarmed. */
+      #alarmover { z-index: 20; color: #fff; text-align: center; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; -webkit-flex-direction: column; flex-direction: column; background: #d00000; -webkit-animation: alarmflash 1s steps(1) infinite; animation: alarmflash 1s steps(1) infinite; }
+      #alarmover .w { font-size: 160px; font-weight: 800; letter-spacing: 0.08em; line-height: 1; }
+      #alarmover .s { font-size: 40px; font-weight: 600; margin-top: 30px; }
+      #alarmover .h { font-size: 24px; margin-top: 20px; padding: 0 40px; }
+      @-webkit-keyframes alarmflash { 0% { background: #d00000; color: #fff; } 50% { background: #000; color: #ff3b30; } }
+      @keyframes alarmflash { 0% { background: #d00000; color: #fff; } 50% { background: #000; color: #ff3b30; } }
+      #athaan-pic { position: relative; -webkit-flex: none; flex: none; }
+      #athaan-pic img { display: block; width: 100%; height: 100%; }
+      #athaan-prayer { position: absolute; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; overflow: hidden; white-space: nowrap; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #e9c98b; text-shadow: 0 0 0.4em rgba(233, 201, 139, 0.45); }
+      #goal-title { font-size: 170px; font-weight: 900; line-height: 1; -webkit-animation: goalpop 0.9s both; animation: goalpop 0.9s both; }
+      #goal-team { font-size: 34px; font-weight: 600; margin-top: 10px; opacity: 0.9; }
+      #goal-score { font-size: 64px; font-weight: 800; margin-top: 30px; }
+      #goal-who { font-size: 34px; margin-top: 20px; }
+      @-webkit-keyframes goalpop { from { -webkit-transform: scale(0.3); opacity: 0; } to { -webkit-transform: scale(1); opacity: 1; } }
+      @keyframes goalpop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+      #login { background: #0b0f17; z-index: 30; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+      #login .box { width: 420px; }
+      #login h1 { font-weight: 300; margin-bottom: 14px; }
+      #login input { width: 100%; margin-bottom: 12px; }
+      #toast { position: fixed; left: 50%; bottom: 24px; width: 560px; margin-left: -280px; text-align: center; background: #2b4a80; color: #fff; padding: 14px 18px; border-radius: 14px; z-index: 40; opacity: 0; -webkit-transition: opacity 0.3s; transition: opacity 0.3s; pointer-events: none; }
+      #toast.show { opacity: 1; }
+      #toast.error { background: #a32a22; }
+
+      /* held upright: the day above the buttons */
+      @media (orientation: portrait) {
+        #main { -webkit-flex-direction: column; flex-direction: column; }
+        #day { width: auto; margin-right: 0; margin-bottom: 14px; height: 42%; }
+        #top .hcell.opt { display: none; }
+        #forget-card { display: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header id="top">
+        <div class="clock"><div id="time">--:--</div><div id="date"></div><div id="stale"></div></div>
+        <div class="hcell" id="weather-now"></div>
+        <div class="hcell opt" id="prayer-next"></div>
+        <div class="hcell" id="people"></div>
+        <button id="sound" class="on"></button>
+        <a id="teletext" href="/teletext?back=/ipad">P100</a>
+        <a id="dos" href="/dos?back=/ipad">C:\&gt;</a>
+        <div id="alarm-pill">...</div>
+      </header>
+      <div id="alerts" class="hidden"></div>
+      <div id="main">
+        <section id="day">
+          <div class="card grow"><h2><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="day-title">Today</span></h2><div id="events"><p class="muted">Loading...</p></div></div>
+          <div class="card hidden" id="forget-card"><h2>Don't forget</h2><ul class="forget" id="forget"></ul></div>
+          <div class="card"><div class="hours" id="hours"></div><div class="prayers" id="prayers"></div></div>
+        </section>
+        <section id="panel">
+          <nav id="tabs">
+            <button data-tab="home" class="on"></button>
+            <button data-tab="lights"></button>
+            <button data-tab="door"></button>
+            <button data-tab="media"></button>
+          </nav>
+          <div class="tab" id="tab-lights"></div>
+          <div class="tab on" id="tab-home"></div>
+          <div class="tab" id="tab-door"></div>
+          <div class="tab" id="tab-media"></div>
+        </section>
+      </div>
+    </div>
+    <div id="night" class="over hidden"><div id="night-time"></div><div id="night-sub"></div></div>
+    <div id="alarmover" class="over hidden"><div class="w">ALARM</div><div class="s" id="alarmover-src"></div><div class="h">This house is protected. The owners have been alerted and you are being recorded.<br />To stop it: disarm on the phone, or with the tag at the front door</div></div>
+    <div id="athaan" class="over hidden"><div id="athaan-pic"><img src="/athaan.jpg" alt="Athaan" /><div id="athaan-prayer"></div></div></div>
+    <div id="goal" class="over hidden"><div id="goal-title">GOAL!</div><div id="goal-team"></div><div id="goal-score"></div><div id="goal-who"></div></div>
+    <div id="bell" class="over hidden">
+      <div id="bell-pic"></div>
+      <div id="bell-bar"><div id="bell-text">Someone's at the door</div><button id="bell-close">Close</button></div>
+    </div>
+    <div id="login" class="over hidden">
+      <div class="box">
+        <h1>Sign in</h1>
+        <p class="muted" style="margin-bottom: 14px">The dashboard's password, once: the iPad remembers it for a year.</p>
+        <input type="password" id="password" placeholder="Password" autocomplete="current-password" />
+        <button class="wide go" id="login-btn">Sign in</button>
+        <p id="login-err" class="small" style="color: #ff8a80; margin-top: 10px"></p>
+      </div>
+    </div>
+    <div id="toast"></div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // ---- settings -------------------------------------------------------------------------
+        var POLL_S = 10; // the house (lamps, alarm, doorbell...)
+        var DAY_POLL_S = 300; // the calendar, weather and prayer times
+        var NIGHT_FROM = '23:00'; // a dark clock overnight; a touch wakes it for a minute
+        var NIGHT_TO = '06:00';
+        var DEFAULT_TAB = 'home'; // Heating: the tab it opens on, and goes back to
+        var IDLE_TAB_S = 180; // back to DEFAULT_TAB after this long untouched
+        var BOOSTS = [30, 60, 120, 180]; // the boost lengths offered, in minutes (Hive: 15 min to 6 h)
+        var BOOST_DEFAULT = 21; // the boost temperature to start from (the Pi's own: 21 or one over the target)
+        var BELL_S = 45; // the doorbell's picture fills the screen this long after a ring
+        var GOAL_S = 30; // an Arsenal goal's "GOAL!" card (backend/providers/goals.py); a tap closes it
+        var QUIET_FROM = '20:30'; // overnight only the alarm and the doorbell make a sound
+        var QUIET_TO = '07:00';
+        var REHEAR_H = 6; // an alert that goes and comes back within this long doesn't sound again
+        var CRITICAL_EVERY_S = 15; // the alarm or the boiler: the warning again this often, until tapped
+        var CRITICAL_FOR_S = 300; // and for at most this long
+        // Room photos on the lamps' cards: data/rooms/<id>.jpg on the Pi (as the House screen's).
+        var ROOM_PHOTO = { 'Living Room': 'living', Kitchen: 'kitchen', 'Dining Room': 'dining', Office: 'office', 'Master Bedroom': 'master', "Girl's Room": 'girls', Bathroom: 'bath', Hall: 'hall' };
+        var PERSON_COLOURS = ['#3b82c4', '#c2569b', '#3f9b6e', '#c9822b', '#7a5cc7', '#c24f4f'];
+        var SAYINGS = ["Dinner's ready", 'Please come downstairs', 'Time to leave in 5 minutes', 'Bedtime in 10 minutes', 'Lights out, goodnight'];
+
+        // ---- state --------------------------------------------------------------------------
+        var house = null; // GET /api/phone
+        var houseAt = Date.now(); // when it last came; the page loaded counts as fresh
+        var reloadTried = 0;
+        var STALE_S = 60; // "Not updated since" by the clock after this long
+        var RELOAD_S = 120; // ...and the page reloads itself after this long (when nobody's using it)
+        var day = null; // GET /api/phone/today
+        var tab = DEFAULT_TAB;
+        var lastTouch = Date.now();
+        var wokeAt = 0;
+        var lastDing = null; // the newest ring seen, so a new one takes over the screen
+        var bellUntil = 0;
+        var lastGoal = null; // the newest goal's id seen, so a new one takes over the screen
+        var lastAthaan = null; // the athaan card's start seen (backend/providers/speaker.py)
+        var athaanUntil = 0;
+        var goalUntil = 0;
+        var pendingTarget = null;
+        var boostTarget = null; // the boost temperature chosen (null: BOOST_DEFAULT or one over the target)
+        var targetTimer = null;
+        var busy = {}; // buttons waiting for an answer
+        var confirming = null, confirmTimer = null; // Goodnight and Arm: a second tap within 4 s
+
+        var photos = {}; // the room ids with a photo
+        var heard = load('ipad-heard') || {}; // alert id -> when it last sounded (or was there on loading)
+        var alertsSeen = null; // the alert ids in the last poll (null: not polled yet)
+        var critical = {}; // a critical alert's id -> {from, last, hushed}
+        var soundOn = load('ipad-sound') !== false;
+
+        function $(id) { return document.getElementById(id); }
+        function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+        function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+        // ---- icons: line drawings, drawn in the text's colour -----------------------------------
+        var ICONS = {
+          bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+          flame: '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 3-5 5-5 8 0 4 3 7 7 7z"/>',
+          shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+          lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+          tv: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2l-5 5-5-5"/>',
+          moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+          bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>',
+          speaker: '<path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+          mute: '<path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/>',
+          music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+          siren: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+          battery: '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M6 11v2"/>',
+          droplets: '<path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/>',
+          wifi: '<path d="M1 1l22 22M16.7 11.1A10.9 10.9 0 0 1 19 12.6M5 12.6a11 11 0 0 1 5.2-2.5M10.7 5A16 16 0 0 1 22.6 9M1.4 9a16 16 0 0 1 4.7-2.9M8.5 16.1a5 5 0 0 1 7 0M12 20h.01"/>',
+          cloud: '<path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+          sensor: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+          washer: '<rect x="3" y="2" width="18" height="20" rx="2"/><path d="M3 6h18"/><circle cx="12" cy="14" r="5"/>',
+          rain: '<path d="M16 13v8M8 13v8M12 15v8M20 16.6A5 5 0 0 0 18 7h-1.3A8 8 0 1 0 4 15.3"/>',
+          shirt: '<path d="M20.4 3.5L16 2a4 4 0 0 1-8 0L3.6 3.5a2 2 0 0 0-1.3 2.2l.6 3.5a1 1 0 0 0 1 .8H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.2a1 1 0 0 0 1-.8l.6-3.5a2 2 0 0 0-1.4-2.2z"/>',
+          home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+          thermo: '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
+          camera: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+          calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+          box: '<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
+          pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'
+        };
+        // the alerts' icon names (backend/providers/alerts.py and rain.py) to the ones above
+        var ALERT_ICON = { siren: 'siren', 'flame-off': 'flame', battery: 'battery', droplets: 'droplets', 'cloud-off': 'cloud', 'lamp-off': 'bulb', sensor: 'sensor', dishwasher: 'washer', washer: 'washer', 'wifi-off': 'wifi', rain: 'rain', shirt: 'shirt' };
+        function ico(name) {
+          return '<svg class="i" viewBox="0 0 24 24">' + (ICONS[name] || ICONS.siren) + '</svg>';
+        }
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
+        function pad(n) { return (n < 10 ? '0' : '') + n; }
+        function hhmm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+        function each(a, f) { for (var i = 0; a && i < a.length; i++) f(a[i], i); }
+        function find(a, f) { for (var i = 0; a && i < a.length; i++) if (f(a[i])) return a[i]; return null; }
+        function temp(t) { return t == null ? '--' : (Math.round(t * 10) / 10) + '&deg;'; }
+        var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+        // Safari 10 reads "2026-12-19T08:00" (no zone) as UTC, so dates are read by hand: with a
+        // zone, at that moment; without one, local time.
+        function parseIso(s) {
+          var m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?(Z|([+-])(\d\d):?(\d\d))?)?/.exec(s || '');
+          if (!m) return null;
+          var y = +m[1], mo = +m[2] - 1, d = +m[3], h = +(m[4] || 0), mi = +(m[5] || 0), se = +(m[6] || 0);
+          if (m[7]) {
+            var t = Date.UTC(y, mo, d, h, mi, se);
+            if (m[8]) t -= (m[8] === '+' ? 1 : -1) * (+m[9] * 60 + +m[10]) * 60000;
+            return new Date(t);
+          }
+          return new Date(y, mo, d, h, mi, se);
+        }
+        function minutesOf(s) { var p = String(s).split(':'); return +p[0] * 60 + +p[1]; }
+        function nowMinutes() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+
+        function weatherIcon(code, isDay) {
+          if (code == null) return '☁️';
+          if (code === 0) return isDay === false ? '🌙' : '☀️';
+          if (code <= 2) return isDay === false ? '☁️' : '⛅';
+          if (code === 3) return '☁️';
+          if (code === 45 || code === 48) return '🌫';
+          if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '❄️';
+          if (code >= 95) return '⛈';
+          return '🌧';
+        }
+
+        // ---- talking to the Pi --------------------------------------------------------------
+        function api(method, path, body, cb) {
+          var x = new XMLHttpRequest();
+          // A new address each time: on 19 Dec the iPad's Safari held every refresh of the house
+          // behind one that never finished, and showed 23:33's house all day.
+          if (method === 'GET') path += (path.indexOf('?') < 0 ? '?' : '&') + '_=' + Date.now();
+          x.open(method, path, true);
+          x.setRequestHeader('X-Phone', '1'); // a 401 as JSON, not the browser's password box
+          if (body) x.setRequestHeader('Content-Type', 'application/json');
+          x.timeout = 90000; // switching a TV on waits for it
+          x.onreadystatechange = function () {
+            if (x.readyState !== 4) return;
+            var d = null;
+            try { d = JSON.parse(x.responseText); } catch (e) {}
+            if (x.status === 401) {
+              showLogin();
+              if (cb) cb('Signed out');
+              return;
+            }
+            if (x.status >= 200 && x.status < 300) {
+              if (cb) cb(null, d);
+              return;
+            }
+            var msg = d && typeof d.detail === 'string' ? d.detail : x.status ? 'Error ' + x.status : 'No answer from the dashboard';
+            if (cb) cb(msg, d);
+          };
+          x.send(body ? JSON.stringify(body) : null);
+        }
+
+        var toastTimer = null;
+        function toast(text, error) {
+          var t = $('toast');
+          t.textContent = text;
+          t.className = 'show' + (error ? ' error' : '');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { t.className = ''; }, error ? 5000 : 2500);
+        }
+
+        // A button's action: disabled until it's answered, then a toast and the house again.
+        function act(key, method, path, body, done, label) {
+          if (busy[key]) return;
+          busy[key] = true;
+          render();
+          api(method, path, body, function (err, d) {
+            delete busy[key];
+            if (err) toast(err, true);
+            else {
+              if (done) done(d);
+              if (label) toast(label);
+            }
+            render();
+            setTimeout(loadHouse, 2500);
+          });
+        }
+
+        function loadHouse() {
+          api('GET', '/api/phone', null, function (err, d) {
+            if (err) return;
+            house = d;
+            houseAt = Date.now();
+            renderStale();
+            checkBell();
+            checkGoal();
+            checkAthaan();
+            checkAlarm();
+            checkAlerts();
+            render();
+          });
+        }
+        function loadPhotos() {
+          api('GET', '/api/phone/rooms', null, function (err, d) {
+            if (err) return;
+            photos = {};
+            each(d && d.photos, function (p) { photos[p] = true; });
+            if (house) render();
+          });
+        }
+        function loadDay() {
+          api('GET', '/api/phone/today', null, function (err, d) {
+            if (err) return;
+            day = d;
+            renderDay();
+          });
+        }
+
+        // ---- sign-in ------------------------------------------------------------------------
+        function showLogin() {
+          $('login').className = 'over';
+        }
+        $('login-btn').onclick = function () {
+          var pw = $('password').value;
+          if (!pw) return;
+          $('login-btn').disabled = true;
+          api('POST', '/api/phone/login', { password: pw }, function (err) {
+            $('login-btn').disabled = false;
+            if (err) {
+              $('login-err').textContent = err;
+              return;
+            }
+            $('password').value = '';
+            $('login-err').textContent = '';
+            $('login').className = 'over hidden';
+            loadPhotos();
+            loadHouse();
+            loadDay();
+          });
+        };
+
+        // ---- sounds ---------------------------------------------------------------------------
+        // Made here (Web Audio), no sound files. iOS only lets a page make a sound after a touch,
+        // so the speaker button blinks until the screen's been touched once since the page loaded.
+        // The iPad's side switch, if set to Mute, silences it too.
+        var actx = null, unlocked = false;
+        function unlock() {
+          if (!soundOn) return;
+          try {
+            if (!actx) {
+              var C = window.AudioContext || window.webkitAudioContext;
+              if (!C) return;
+              actx = new C();
+            }
+            if (unlocked && (!actx.state || actx.state === 'running')) return;
+            if (actx.resume) actx.resume();
+            var src = actx.createBufferSource();
+            src.buffer = actx.createBuffer(1, 1, 22050);
+            src.connect(actx.destination);
+            src.start(0);
+            unlocked = true;
+            renderSound();
+          } catch (e) {}
+        }
+        document.addEventListener('touchend', unlock, true);
+        document.addEventListener('click', unlock, true);
+
+        function tone(freq, at, dur, vol, type) {
+          var t0 = actx.currentTime + at, o = actx.createOscillator(), g = actx.createGain();
+          o.type = type || 'sine';
+          o.frequency.value = freq;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(vol, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          o.connect(g);
+          g.connect(actx.destination);
+          o.start(t0);
+          o.stop(t0 + dur + 0.05);
+        }
+        var SOUNDS = {
+          bell: function () { tone(659, 0, 1.3, 0.5, 'triangle'); tone(523, 0.5, 1.8, 0.5, 'triangle'); tone(659, 2.4, 1.3, 0.5, 'triangle'); tone(523, 2.9, 1.8, 0.5, 'triangle'); },
+          critical: function () { for (var i = 0; i < 8; i++) tone(i % 2 ? 660 : 880, i * 0.28, 0.24, 0.35, 'square'); },
+          warning: function () { tone(587, 0, 0.4, 0.45); tone(880, 0.22, 0.6, 0.45); },
+          info: function () { tone(1047, 0, 1.0, 0.3); tone(1319, 0.14, 1.2, 0.25); },
+          goal: function () { tone(523, 0, 0.3, 0.4, 'triangle'); tone(659, 0.16, 0.3, 0.4, 'triangle'); tone(784, 0.32, 0.3, 0.4, 'triangle'); tone(1047, 0.48, 0.55, 0.45, 'triangle'); tone(784, 0.86, 0.22, 0.4, 'triangle'); tone(1047, 1.02, 1.3, 0.5, 'triangle'); }
+        };
+        function play(kind) {
+          if (!soundOn || !actx || !unlocked) return;
+          try { SOUNDS[kind](); } catch (e) {}
+        }
+        function quiet() {
+          var n = nowMinutes(), a = minutesOf(QUIET_FROM), b = minutesOf(QUIET_TO);
+          return a <= b ? n >= a && n < b : n >= a || n < b;
+        }
+        function renderSound() {
+          var b = $('sound');
+          b.innerHTML = ico(soundOn ? 'speaker' : 'mute');
+          b.className = !soundOn ? '' : unlocked ? 'on' : 'wait';
+        }
+        $('sound').onclick = function () {
+          soundOn = !soundOn;
+          store('ipad-sound', soundOn);
+          if (soundOn) {
+            unlock();
+            play('info');
+            toast('Sounds on' + (quiet() ? ' (overnight, only the alarm and the doorbell)' : ''));
+          } else toast('Sounds off');
+          renderSound();
+        };
+
+        // ---- alerts: banners under the top bar, and a sound when one's new --------------------
+        function checkAlerts() {
+          var list = (house && house.alerts) || [], now = Date.now(), first = alertsSeen === null, ids = {};
+          each(list, function (a) {
+            ids[a.id] = true;
+            if (a.level === 'critical') {
+              var c = critical[a.id];
+              if (!c) c = critical[a.id] = { from: now, last: 0, hushed: false };
+              if (!c.hushed && now - c.from < CRITICAL_FOR_S * 1000 && now - c.last >= CRITICAL_EVERY_S * 1000) {
+                c.last = now;
+                wokeAt = now; // and the screen out of its night clock
+                play('critical');
+              }
+              return;
+            }
+            if (alertsSeen && alertsSeen[a.id]) return;
+            var before = heard[a.id];
+            heard[a.id] = now;
+            if (first || (before && now - before < REHEAR_H * 3600000) || quiet()) return; // there on loading, back again, or the night
+            play(a.level === 'warning' ? 'warning' : 'info');
+          });
+          for (var id in critical) if (!ids[id]) delete critical[id];
+          for (var h in heard) if (now - heard[h] > 2 * 86400000) delete heard[h];
+          alertsSeen = ids;
+          store('ipad-heard', heard);
+          renderAlerts();
+        }
+        function renderAlerts() {
+          var list = (house && house.alerts) || [], html = '';
+          each(list, function (a, i) {
+            if (i >= 2) return;
+            var c = critical[a.id];
+            html += '<div class="alert ' + esc(a.level) + (c && c.hushed ? ' quiet' : '') + '">' + ico(ALERT_ICON[a.icon]) +
+              '<div class="txt">' + esc(a.title) + (a.detail ? '<span class="det">' + esc(a.detail) + '</span>' : '') + '</div>' +
+              (c && !c.hushed ? '<button class="hush" data-act="hush" data-id="' + esc(a.id) + '">Quiet</button>' : '') + '</div>';
+          });
+          if (list.length > 2) html += '<div class="muted small" style="margin: -2px 0 0 6px">and ' + (list.length - 2) + ' more on the main dashboard</div>';
+          $('alerts').innerHTML = html;
+          $('alerts').className = html ? '' : 'hidden';
+        }
+
+        // ---- the top bar --------------------------------------------------------------------
+        function renderStale() {
+          var old = Date.now() - houseAt > STALE_S * 1000;
+          $('stale').textContent = old ? 'Not updated since ' + hhmm(new Date(houseAt)) : '';
+        }
+
+        function renderClock() {
+          var d = new Date();
+          $('time').textContent = hhmm(d);
+          $('date').textContent = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+          $('night-time').textContent = hhmm(d);
+        }
+
+        function prayerList() {
+          var days = day && day.prayer && day.prayer.days;
+          if (!days || !days.length) return null;
+          var list = [];
+          each(days[0].prayers, function (p) { if (p.id !== 'sunrise') list.push(p); });
+          var now = nowMinutes(), next = find(list, function (p) { return minutesOf(p.start) > now; });
+          if (!next && days[1]) next = find(days[1].prayers, function (p) { return p.id === 'fajr'; });
+          return { list: list, next: next };
+        }
+
+        function renderTop() {
+          var w = day && day.weather, cur = (w && w.current) || (house && house.outside);
+          var html = '';
+          if (cur && cur.temp != null) {
+            var d0 = w && w.daily && w.daily[0];
+            html = '<div class="big">' + weatherIcon(cur.code, cur.is_day) + ' ' + Math.round(cur.temp) + '&deg;</div>' +
+              '<div class="small muted">' + (d0 ? 'High ' + d0.high + '&deg; low ' + d0.low + '&deg;' + (d0.pop >= 30 ? ', rain ' + d0.pop + '%' : '') : 'Feels ' + Math.round(cur.feels_like) + '&deg;') + '</div>';
+          }
+          $('weather-now').innerHTML = html;
+
+          var p = prayerList();
+          if (p && p.next) {
+            var mins = minutesOf(p.next.start) - nowMinutes();
+            if (mins < 0) mins += 1440;
+            $('prayer-next').innerHTML = '<div class="big">' + esc(p.next.name) + ' ' + esc(p.next.start) + '</div><div class="small muted">in ' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' : '') + (mins % 60) + ' min' + (p.next.jamaat ? ', jamaat ' + esc(p.next.jamaat) : '') + '</div>';
+          } else $('prayer-next').innerHTML = '';
+
+          var ppl = '';
+          each(house && house.people, function (x, i) {
+            ppl += '<span class="person' + (x.home ? '' : ' out') + '"><span class="av" style="background: ' + PERSON_COLOURS[i % PERSON_COLOURS.length] + '">' + esc(String(x.name || '?').charAt(0)) + '</span>' +
+              '<span class="name">' + esc(x.name) + '</span> <span class="muted small">' + (x.home ? esc(x.room || 'home') : 'out') + '</span></span>';
+          });
+          $('people').innerHTML = ppl;
+
+          var a = house && house.away, pill = $('alarm-pill');
+          if (!a) { pill.className = 'hidden'; return; }
+          if (a.pending) { pill.className = 'pending'; pill.innerHTML = ico('siren') + ' Movement!'; }
+          else if (a.armed && a.night) { pill.className = 'night'; pill.innerHTML = ico('moon') + ' Night mode'; }
+          else if (a.armed) { pill.className = 'armed'; pill.innerHTML = ico('lock') + ' Armed'; }
+          else { pill.className = ''; pill.innerHTML = ico('shield') + ' Alarm off'; }
+        }
+
+        // ---- the day (left) -----------------------------------------------------------------
+        function renderDay() {
+          var t = day && day.today;
+          var names = {};
+          each(t && t.members, function (m) { names[m.id] = m.name; });
+          $('day-title').textContent = t && t.is_tomorrow ? 'Tomorrow' : 'Today';
+          var now = Date.now(), html = '';
+          each(t && t.events, function (e) {
+            var s = parseIso(e.start), en = parseIso(e.end);
+            var cls = !e.all_day && en && en.getTime() < now ? ' past' : !e.all_day && s && s.getTime() <= now ? ' now' : '';
+            var who = [];
+            each(e.people, function (p) { if (names[p]) who.push(names[p]); });
+            var sub = [];
+            if (who.length) sub.push(esc(who.join(', ')));
+            if (e.location) sub.push(ico('pin') + ' ' + esc(e.location.split(',')[0]));
+            var leave = e.journey && e.journey.leave_by ? parseIso(e.journey.leave_by) : null;
+            if (leave && leave.getTime() > now) sub.push('<span class="leave">leave by ' + hhmm(leave) + '</span>');
+            html += '<div class="ev' + cls + '"><div class="when">' + (e.all_day ? 'All day' : s ? hhmm(s) : '') + '</div><div class="what">' + esc(e.title) + (sub.length ? '<div class="sub">' + sub.join(' &middot; ') + '</div>' : '') + '</div></div>';
+          });
+          each(t && t.deliveries, function (p) {
+            if (p.received) return;
+            html += '<div class="ev"><div class="when">' + ico('box') + (p.from_time ? ' ' + esc(p.from_time) : '') + '</div><div class="what">' + esc(p.shop || 'A parcel') + '<div class="sub">' + esc([p.courier, p.status, p.to_time ? 'by ' + p.to_time : ''].join(' ').replace(/\s+/g, ' ')) + '</div></div></div>';
+          });
+          $('events').innerHTML = html || '<p class="muted">' + (t ? 'Nothing on the calendar.' : 'Loading...') + '</p>';
+
+          var f = '';
+          each(t && t.dont_forget, function (x, i) { if (i < 4) f += '<li>' + esc(x.text) + '</li>'; });
+          $('forget').innerHTML = f;
+          $('forget-card').className = f ? 'card' : 'card hidden';
+
+          var hours = '', n = 0, nowH = new Date();
+          nowH.setMinutes(0, 0, 0);
+          each(day && day.weather && day.weather.hourly, function (h) {
+            var at = parseIso(h.time);
+            if (!at || at.getTime() < nowH.getTime() || n >= 8) return;
+            n++;
+            hours += '<div class="hour"><div class="small muted">' + pad(at.getHours()) + '</div><div class="em">' + weatherIcon(h.code, h.is_day) + '</div><div>' + h.temp + '&deg;</div><div class="pop">' + (h.pop >= 30 ? h.pop + '%' : '') + '</div></div>';
+          });
+          $('hours').innerHTML = hours;
+
+          var p = prayerList(), pr = '';
+          each(p && p.list, function (x) {
+            pr += '<div' + (p.next === x ? ' class="next"' : '') + '><div class="small muted">' + esc(x.name) + '</div>' + esc(x.start) + '</div>';
+          });
+          $('prayers').innerHTML = pr;
+          $('prayers').className = pr ? 'prayers' : 'hidden';
+          renderTop();
+        }
+
+        // ---- Lights -------------------------------------------------------------------------
+        function shortLamp(lamp, room) {
+          var n = lamp.replace(room + ' ', '');
+          return n === lamp || n ? n : lamp;
+        }
+        function renderLights() {
+          var html = '<div class="rooms">', anyOn = false, sensors = {};
+          each(house.rooms, function (r) { if (!r.stale) sensors[r.name] = r; });
+          each(house.lights, function (r) {
+            var lit = false, lamps = '';
+            each(r.lamps, function (l) {
+              if (l.on) lit = anyOn = true;
+              var key = 'lamp:' + l.name;
+              lamps += '<button class="lamp' + (l.on ? ' on' : '') + (l.error ? ' err' : '') + '" data-act="lamp" data-room="' + esc(r.name) + '" data-lamp="' + esc(l.name) + '" data-on="' + (l.on ? '0' : '1') + '"' + (busy[key] ? ' disabled' : '') + '>' + ico('bulb') + esc(shortLamp(l.name, r.name)) + '<div class="st">' + (busy[key] ? '...' : l.error ? 'not answering' : l.on ? 'on' : 'off') + '</div></button>';
+            });
+            var s = sensors[r.name];
+            var pic = ROOM_PHOTO[r.name], bg = '';
+            if (pic && photos[pic])
+              bg = ' style="background-image: linear-gradient(' + (lit ? 'rgba(70, 48, 0, 0.15), rgba(31, 24, 8, 0.92)' : 'rgba(11, 15, 23, 0.45), rgba(16, 21, 31, 0.95)') + '), url(/api/phone/rooms/' + pic + '.jpg)"';
+            html += '<div class="room' + (lit ? ' lit' : '') + (bg ? ' pic' : '') + '"' + bg + '><div class="top"><span class="name">' + esc(r.name) + '</span><span class="muted small">' + (r.occupied ? 'someone there' : '') + (s && s.temperature != null ? (r.occupied ? ' &middot; ' : '') + temp(s.temperature) : '') + '</span></div><div class="lamps">' + lamps + '</div></div>';
+          });
+          html += '</div><div class="row" style="margin-top: 4px">' +
+            '<button data-act="alloff"' + (anyOn && !busy.alloff ? '' : ' disabled') + '>' + (busy.alloff ? 'Switching off...' : 'Every lamp off') + '</button>' +
+            '<button class="goodnight" data-act="goodnight"' + (busy.goodnight ? ' disabled' : '') + '>' + ico(nightTime() ? 'moon' : 'tv') + ' ' + (busy.goodnight ? '...' : label('goodnight', nightTime() ? 'Goodnight' : 'Lamps and TV off')) + '</button></div>' +
+            '<p class="muted small" style="margin-top: 8px">' + (nightTime()
+              ? 'Goodnight: every lamp off, the TV off and night mode on (as holding a bedside button did).'
+              : 'In the daytime this switches every lamp and the TV off, without night mode. From the evening it becomes Goodnight, with night mode.') + '</p>';
+          $('tab-lights').innerHTML = html;
+        }
+
+        // When Goodnight and Night mode put night mode on: the evening until 06:00 (the Pi decides:
+        // security's goodnight_from and night_until).
+        function nightTime() {
+          return !(house && house.away && house.away.night_time === false);
+        }
+
+        // ---- Heating and the house --------------------------------------------------------
+        // Mirrors the Hive app: Schedule, Manual or Off, the temperature, and Boost (how warm, how long).
+        function renderHome() {
+          var html = '', z = house.thermostats && house.thermostats[0];
+          if (z) {
+            var target = pendingTarget != null ? pendingTarget : z.target;
+            var boosting = !!z.boost_minutes || z.mode === 'BOOST';
+            var mode = boosting ? ((z.previous && z.previous.mode) || 'SCHEDULE') : z.mode; // what a boost goes back to
+            var bt = boostTarget != null ? boostTarget : Math.max(BOOST_DEFAULT, (z.target || 0) + 1);
+            var deg = function (t) { return t == null ? '--' : Math.round(t * 10) / 10 + '\u00b0'; }; // plain text: state goes through esc()
+            var state = boosting ? 'Boost to ' + deg(z.target) + ', ' + z.boost_minutes + ' min left'
+              : z.mode === 'SCHEDULE' ? 'On its schedule'
+              : z.mode === 'MANUAL' ? 'Manual: held at ' + deg(z.target)
+              : z.mode === 'OFF' ? 'Off (frost protection)' : z.mode;
+            html += '<div class="card"><div class="thermo"><div class="now' + (z.heating ? ' hot' : '') + '">' + ico('flame') + temp(z.current) + '</div>' +
+              '<div class="set"><div>' + esc(state) + (z.heating ? ' <span class="flame">&#9679; heating</span>' : '') + '</div>' +
+              '<div class="muted small one">' + esc((house.assistant && house.assistant.mode !== 'off' && house.assistant.status) || '') + '</div></div>' +
+              (z.mode === 'OFF' || boosting ? '' : '<div class="stepper"><button data-act="target" data-d="-0.5">&minus;</button><div class="target">' + temp(target) + '</div><button data-act="target" data-d="0.5">+</button></div>') +
+              '</div>';
+            // the mode, as the app's switch
+            html += '<div class="modes">';
+            each([['SCHEDULE', 'schedule', 'Schedule'], ['MANUAL', 'on', 'Manual'], ['OFF', 'off', 'Off']], function (m) {
+              var on = !boosting && z.mode === m[0];
+              html += '<button class="' + (on ? 'on' : '') + (m[0] === 'OFF' ? ' off' : '') + '" data-act="mode" data-mode="' + m[1] + '"' + (busy.mode || on ? ' disabled' : '') + '>' +
+                (m[0] === 'OFF' ? label('mode-off', 'Off') : m[2]) + '</button>';
+            });
+            html += '<button class="' + (boosting ? 'on boost' : '') + '" data-act="boost-tab"' + (boosting ? ' disabled' : '') + '>' + ico('flame') + ' Boost</button></div>';
+            // boost: stop it, or how warm and how long
+            if (boosting)
+              html += '<div class="row" style="margin-top: 10px"><button data-act="boost" data-m="0"' + (busy.boost ? ' disabled' : '') + '>Stop the boost (back to ' + esc(String(mode).toLowerCase()) + ')</button></div>';
+            else
+              html += '<div class="boostrow"><div class="lbl">' + ico('flame') + ' Boost</div>' +
+                '<div class="stepper"><button data-act="boost-t" data-d="-0.5">&minus;</button><div class="target">' + temp(bt) + '</div><button data-act="boost-t" data-d="0.5">+</button></div>' +
+                '<div class="times">' + BOOSTS.map(function (m) {
+                  return '<button data-act="boost" data-m="' + m + '"' + (busy.boost ? ' disabled' : '') + '>' + (m < 60 ? m + ' min' : m / 60 + ' h') + '</button>';
+                }).join('') + '</div></div>';
+            html += '</div>';
+          }
+          var temps = '';
+          // the rooms in one row: the temperature, then the room (and its humidity)
+          if (house.outside && house.outside.temp != null) temps += '<div><b>' + temp(house.outside.temp) + '</b><span class="muted small">Outside</span></div>';
+          each(house.rooms, function (r) {
+            temps += '<div><b>' + (r.stale ? '--' : temp(r.temperature)) + '</b><span class="muted small">' + esc(r.name.replace(/ Room$/, '')) + (r.humidity != null && !r.stale ? ' ' + Math.round(r.humidity) + '%' : '') + '</span></div>';
+          });
+          if (temps) html += '<div class="card"><div class="temps">' + temps + '</div></div>';
+
+          var apps = '';
+          each(house.appliances, function (a) {
+            var at = function (t) { return hhmm(new Date(t * 1000)); };
+            var sup = a.supplies || {}, due = sup.due || [], text, tone = '';
+            if (a.state === 'running') { text = 'running since ' + at(a.since); tone = 'tone-on'; }
+            else if (a.state === 'finished') { text = 'finished at ' + at((a.last && a.last.end) || a.since); tone = 'tone-done'; }
+            else if (due.length) { text = due.join(' and ').replace('rinse_aid', 'rinse aid') + ' due'; tone = 'tone-warn'; }
+            else if (sup.low) { text = sup.tablets + ' tablets left'; tone = 'tone-warn'; }
+            else text = a.last && a.last.end ? 'last ran ' + DAYS[new Date(a.last.end * 1000).getDay()].slice(0, 3) + ' ' + at(a.last.end) : 'idle';
+            var btns = '';
+            each(due, function (d) {
+              btns += '<button data-act="topup" data-app="' + esc(a.name) + '" data-top="' + d + '"' + (busy['top:' + a.name + d] ? ' disabled' : '') + '>' + (d === 'salt' ? 'Salt' : 'Rinse aid') + ' topped up</button>';
+            });
+            apps += '<div class="app"><div class="what">' + esc(a.name) + ' <span class="' + tone + '">' + esc(text) + '</span>' + (sup.tablets != null && !sup.low ? '<div class="muted small">' + sup.tablets + ' tablets left</div>' : '') + '</div>' + btns + '</div>';
+          });
+          var rain = house.rain;
+          if (rain && rain.washing) {
+            var out = !!rain.washing.out;
+            apps += '<div class="app"><div class="what">Washing on the line <span class="' + (out && rain.raining ? 'tone-warn' : 'muted') + '">' + (out ? (rain.raining ? "out, and it's raining!" : 'out') : 'in') + '</span></div><button data-act="washing" data-out="' + (out ? '0' : '1') + '"' + (busy.washing ? ' disabled' : '') + '>' + (out ? "It's in" : "It's out") + '</button></div>';
+          }
+          if (apps) html += '<div class="card"><h2>' + ico('home') + 'Around the house</h2>' + apps + '</div>';
+          $('tab-home').innerHTML = html || '<p class="muted">No heating or sensors.</p>';
+        }
+
+        // ---- Door and alarm -----------------------------------------------------------------
+        function when(t) {
+          var d = new Date(t * 1000), today = new Date();
+          return (d.toDateString() === today.toDateString() ? '' : DAYS[d.getDay()].slice(0, 3) + ' ') + hhmm(d);
+        }
+        function renderDoor() {
+          var a = house.away, html = '';
+          if (a) {
+            var state = a.pending ? 'Movement on the ' + esc(a.pending.source) + '!' : a.armed ? (a.night ? 'Night mode: downstairs armed' : 'The house is armed') : 'The alarm is off';
+            html += '<div class="card"><h2>' + ico('shield') + 'Alarm</h2><div class="alarm-state">' + state + '</div>';
+            if (!a.armed)
+              html += '<div class="row" style="margin-top: 10px"><button class="danger" data-act="arm"' + (busy.arm ? ' disabled' : '') + '>' + ico('lock') + ' ' + label('arm', 'Arm the house') + '</button>' +
+                (nightTime() ? '<button class="goodnight" data-act="night"' + (busy.night ? ' disabled' : '') + '>' + ico('moon') + ' ' + label('night', 'Night mode') + '</button>' : '') + '</div>' +
+                (nightTime() ? '' : '<p class="muted small" style="margin-top: 8px">Night mode can be put on from the evening.</p>');
+            else html += '<p class="muted small">To disarm, use your phone. The iPad can\'t, so it can\'t be disarmed by whoever is in the house.</p>';
+            var log = '';
+            each(a.events, function (e, i) { if (i < 4) log += '<li><time>' + when(e.t) + '</time><span>' + esc(e.text) + '</span></li>'; });
+            if (log) html += '<ul class="log" style="margin-top: 10px">' + log + '</ul>';
+            html += '</div>';
+          }
+          var b = house.doorbell;
+          if (b) {
+            var evs = '';
+            each(b.events, function (e) { evs += '<li><time>' + when(e.at) + '</time><span>' + (e.kind === 'ding' ? 'Rang' + (e.answered ? ' (answered)' : '') : 'Movement') + '</span></li>'; });
+            var cars = b.drive && b.drive.cars;
+            html += '<div class="card"><h2>' + ico('bell') + esc(b.name || 'Doorbell') + (b.battery != null ? ' &middot; battery ' + b.battery + '%' : '') + '</h2>' +
+              (b.image ? '<div class="bellpic" style="background-image: url(' + esc(b.image.url) + ')"></div><p class="muted small">Picture from ' + when(b.image.at) + '</p>' : '') +
+              (cars ? '<p style="margin-top: 6px">' + (cars.length ? esc(cars.join(' and ')) + ' on the drive' : 'Nothing on the drive') + '</p>' : '') +
+              (evs ? '<ul class="log" style="margin-top: 6px">' + evs + '</ul>' : '') + '</div>';
+          }
+          var c = house.cameras;
+          if (c && c.status) html += '<div class="card"><h2>' + ico('camera') + 'Cameras</h2>' + esc(c.status) + '</div>';
+          $('tab-door').innerHTML = html;
+        }
+
+        // ---- TV and Echo --------------------------------------------------------------------
+        function renderMedia() {
+          var html = '';
+          var tvs = '';
+          each(house.tvs, function (t) {
+            var name = t.kind === 'chromecast' ? 'Office TV' : 'LG TV';
+            tvs += '<div class="tv"><div class="what">' + esc(name) + ' <span class="muted small">' + (t.on ? (t.dashboard ? 'on, the dashboard' : 'on') : 'off') + '</span></div>' +
+              '<button data-act="tv" data-tv="' + esc(t.id) + '" data-do="show"' + (busy['tv:' + t.id] ? ' disabled' : '') + '>' + (t.on ? 'Show the dashboard' : 'On, with the dashboard') + '</button>' +
+              (t.on ? '<button data-act="tv" data-tv="' + esc(t.id) + '" data-do="off"' + (busy['tv:' + t.id] ? ' disabled' : '') + '>Off</button>' : '') + '</div>';
+          });
+          if (tvs) html += '<div class="card"><h2>' + ico('tv') + 'TVs</h2>' + tvs + '</div>';
+
+          var playing = '';
+          each(house.music, function (m) {
+            if (m.playing) playing += '<p>' + ico('music') + ' ' + esc(m.title) + (m.by ? ' <span class="muted">' + esc(m.by) + '</span>' : '') + '<span class="muted small"> &middot; ' + esc(m.room || m.device || '') + '</span></p>';
+          });
+          if (playing) html += '<div class="card"><h2>' + ico('music') + 'Playing</h2>' + playing + '</div>';
+
+          if (house.echo) {
+            var says = '';
+            each(SAYINGS, function (s, i) { says += '<button data-act="say" data-i="' + i + '"' + (busy.say ? ' disabled' : '') + '>' + esc(s) + '</button>'; });
+            html += '<div class="card"><h2>' + ico('speaker') + 'Say on the Echo</h2><div class="say">' + says + '</div>' +
+              '<div class="row" style="margin-top: 4px"><input id="say-text" maxlength="300" placeholder="Or type something..." style="-webkit-flex: 3; flex: 3" /><button class="go" data-act="say-own"' + (busy.say ? ' disabled' : '') + '>Say it</button></div></div>';
+          }
+          var tabEl = $('tab-media'), typed = $('say-text') ? $('say-text').value : '', focused = document.activeElement && document.activeElement.id === 'say-text';
+          if (focused) return; // don't redraw under someone typing
+          tabEl.innerHTML = html;
+          if ($('say-text')) $('say-text').value = typed;
+        }
+
+        function render() {
+          renderTop();
+          if (!house) return;
+          renderLights();
+          renderHome();
+          renderDoor();
+          renderMedia();
+        }
+
+        // ---- the buttons --------------------------------------------------------------------
+        function lightsDone(d) { if (d && d.rooms) house.lights = d.rooms; }
+        function sendTarget() {
+          var z = house.thermostats[0], t = pendingTarget;
+          act('target', 'PUT', '/api/hive/zones/' + encodeURIComponent(z.id), { action: 'target', target: t }, function (d) {
+            pendingTarget = null;
+            if (d && d.zones) house.thermostats = d.zones.filter(function (x) { return x.online; });
+          }, 'Heating set to ' + t + '°');
+        }
+        // The first tap asks; a second within 4 s does it.
+        function second(key) {
+          if (confirming === key) {
+            confirming = null;
+            clearTimeout(confirmTimer);
+            return true;
+          }
+          confirming = key;
+          clearTimeout(confirmTimer);
+          confirmTimer = setTimeout(function () { confirming = null; render(); }, 4000);
+          render();
+          return false;
+        }
+        function label(key, text) {
+          return confirming === key ? 'Tap again: ' + text : text;
+        }
+        function say(text) {
+          act('say', 'POST', '/api/phone/say', { text: text }, null, 'Said: ' + text);
+        }
+
+        document.addEventListener('click', function (ev) {
+          var b = ev.target;
+          while (b && b !== document && !(b.getAttribute && (b.getAttribute('data-act') || b.getAttribute('data-tab')))) b = b.parentNode;
+          if (!b || b === document || b.disabled) return;
+          var d = function (k) { return b.getAttribute('data-' + k); };
+          if (d('tab')) {
+            tab = d('tab');
+            showTab();
+            return;
+          }
+          switch (d('act')) {
+            case 'hush':
+              if (critical[d('id')]) critical[d('id')].hushed = true;
+              renderAlerts();
+              break;
+            case 'lamp':
+              var on = d('on') === '1';
+              act('lamp:' + d('lamp'), 'PUT', '/api/lights/' + encodeURIComponent(d('room')), { on: on, lamp: d('lamp') }, lightsDone, d('lamp') + (on ? ' on' : ' off'));
+              break;
+            case 'alloff':
+              var rooms = [];
+              each(house.lights, function (r) { if (find(r.lamps, function (l) { return l.on; })) rooms.push(r.name); });
+              busy.alloff = true;
+              render();
+              var left = rooms.length, failed = [];
+              each(rooms, function (r) {
+                api('PUT', '/api/lights/' + encodeURIComponent(r), { on: false }, function (err, res) {
+                  if (err) failed.push(r + ': ' + err);
+                  else lightsDone(res);
+                  if (--left) return;
+                  delete busy.alloff;
+                  if (failed.length) toast(failed.join('; '), true);
+                  else toast('Every lamp off');
+                  render();
+                  setTimeout(loadHouse, 2500);
+                });
+              });
+              break;
+            case 'goodnight':
+              if (!second('goodnight')) return;
+              act('goodnight', 'POST', '/api/lights/goodnight', null, function (res) {
+                toast(res && res.night === false ? 'Every lamp and the TV off' : 'Goodnight: lamps off, night mode on');
+              });
+              break;
+            case 'target':
+              var z = house.thermostats[0];
+              pendingTarget = Math.max(5, Math.min(28, (pendingTarget != null ? pendingTarget : z.target || 18) + parseFloat(d('d'))));
+              clearTimeout(targetTimer);
+              targetTimer = setTimeout(sendTarget, 1500); // a few taps, then one change
+              render();
+              break;
+            case 'boost':
+              var m = +d('m'), zz = house.thermostats[0], bt = boostTarget != null ? boostTarget : Math.max(BOOST_DEFAULT, (zz.target || 0) + 1);
+              act('boost', 'PUT', '/api/hive/zones/' + encodeURIComponent(zz.id), m ? { action: 'boost', minutes: m, target: bt } : { action: 'cancel_boost' }, function (res) {
+                boostTarget = null;
+                if (res && res.zones) house.thermostats = res.zones.filter(function (x) { return x.online; });
+              }, m ? 'Boost to ' + bt + '° for ' + (m < 60 ? m + ' min' : m / 60 + ' h') : 'Boost stopped');
+              break;
+            case 'boost-t':
+              var z0 = house.thermostats[0];
+              boostTarget = Math.max(7, Math.min(28, (boostTarget != null ? boostTarget : Math.max(BOOST_DEFAULT, (z0.target || 0) + 1)) + parseFloat(d('d'))));
+              render();
+              break;
+            case 'boost-tab':
+              toast('Choose how warm, then how long');
+              break;
+            case 'mode':
+              var md = d('mode'), zm = house.thermostats[0];
+              if (md === 'off' && !second('mode-off')) return;
+              act('mode', 'PUT', '/api/hive/zones/' + encodeURIComponent(zm.id), { action: md }, function (res) {
+                if (res && res.zones) house.thermostats = res.zones.filter(function (x) { return x.online; });
+              }, md === 'off' ? 'Heating off' : md === 'on' ? 'Heating on manual' : 'Heating back on its schedule');
+              break;
+            case 'topup':
+              act('top:' + d('app') + d('top'), 'PUT', '/api/zigbee/appliances/' + encodeURIComponent(d('app')) + '/supplies', { topped_up: d('top') }, null, (d('top') === 'salt' ? 'Salt' : 'Rinse aid') + ' topped up');
+              break;
+            case 'washing':
+              act('washing', 'POST', '/api/rain/washing', { out: d('out') === '1' }, null, d('out') === '1' ? "Washing's out: I'll warn if rain's coming" : "Washing's in");
+              break;
+            case 'arm':
+              if (!second('arm')) return;
+              act('arm', 'PUT', '/api/security', { armed: true }, function (res) { house.away = res; }, 'House armed');
+              break;
+            case 'night':
+              if (!second('night')) return;
+              act('night', 'PUT', '/api/security', { armed: true, night: true }, function (res) { house.away = res; }, 'Night mode on: upstairs is ignored');
+              break;
+            case 'tv':
+              act('tv:' + d('tv'), 'POST', '/api/tv/' + encodeURIComponent(d('tv')) + '/' + d('do'), null, null, d('do') === 'off' ? 'TV off' : 'TV on, with the dashboard');
+              break;
+            case 'say':
+              say(SAYINGS[+d('i')]);
+              break;
+            case 'say-own':
+              var text = ($('say-text').value || '').replace(/^\s+|\s+$/g, '');
+              if (!text) return;
+              $('say-text').value = '';
+              $('say-text').blur();
+              say(text);
+              break;
+          }
+        });
+
+        function showTab() {
+          var bs = $('tabs').getElementsByTagName('button');
+          for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-tab') === tab ? 'on' : '';
+          each(['lights', 'home', 'door', 'media'], function (t) { $('tab-' + t).className = 'tab' + (t === tab ? ' on' : ''); });
+        }
+
+        // ---- the doorbell takes over the screen ----------------------------------------------
+        function checkBell() {
+          var b = house && house.doorbell, ding = b && find(b.events, function (e) { return e.kind === 'ding'; });
+          var at = ding ? ding.at : 0;
+          if (lastDing === null) { lastDing = at; return; } // not on loading the page
+          if (at > lastDing) {
+            lastDing = at;
+            if (Date.now() / 1000 - at < 120) {
+              bellUntil = Date.now() + BELL_S * 1000;
+              wokeAt = Date.now();
+              play('bell');
+            }
+          }
+          var on = Date.now() < bellUntil;
+          if (on && b.image) $('bell-pic').style.backgroundImage = 'url(' + b.image.url + ')';
+          $('bell-text').textContent = "Someone's at the door" + (ding ? ' (' + hhmm(new Date(ding.at * 1000)) + ')' : '');
+          $('bell').className = on ? 'over' : 'over hidden';
+        }
+        $('bell-close').onclick = function (ev) {
+          ev.stopPropagation();
+          bellUntil = 0;
+          $('bell').className = 'over hidden';
+        };
+
+        // ---- Arsenal score: a "GOAL!" card (quiet hours or not: the family's choice) ------------
+        function checkGoal() {
+          var g = house && house.goal, id = g ? g.id : '';
+          if (lastGoal === null) { lastGoal = id; return; } // not on loading the page
+          if (id && id !== lastGoal) {
+            lastGoal = id;
+            goalUntil = Date.now() + GOAL_S * 1000;
+            wokeAt = Date.now();
+            $('goal-team').textContent = (g.team || 'Arsenal') + ' score';
+            $('goal-score').textContent = g.home.name + ' ' + g.home.score + ' \u2013 ' + g.away.score + ' ' + g.away.name;
+            $('goal-who').textContent = g.scorer ? '\u26BD ' + g.scorer + (g.minute ? ' ' + g.minute : '') + (g.penalty ? ' (pen)' : '') : '';
+            play('goal');
+          }
+          $('goal').className = Date.now() < goalUntil ? 'over' : 'over hidden';
+        }
+        $('goal').onclick = function () {
+          goalUntil = 0;
+          $('goal').className = 'over hidden';
+        };
+
+        // ---- the alarm in away mode: flashing, over everything, while house.away.siren is set (no tap closes it)
+        function checkAlarm() {
+          var sn = house && house.away && house.away.siren;
+          if (sn && $('alarmover').className !== 'over') {
+            wokeAt = Date.now();
+            $('alarmover-src').textContent = 'Movement: ' + (sn.source || '');
+          }
+          $('alarmover').className = sn ? 'over' : 'over hidden';
+        }
+
+        // ---- the athaan: the family's picture with the prayer's name, for its 3 minutes; a tap closes it
+        function checkAthaan() {
+          var a = house && house.athaan, at = a ? a.at : 0;
+          if (at && at !== lastAthaan) {
+            lastAthaan = at;
+            athaanUntil = Date.now() + Math.max(0, a.until - house.now) * 1000; // by the Pi's clock
+            if (Date.now() < athaanUntil) {
+              wokeAt = Date.now();
+              $('athaan-prayer').textContent = a.prayer || '';
+              layoutAthaan();
+            }
+          }
+          $('athaan').className = Date.now() < athaanUntil ? 'over' : 'over hidden';
+        }
+        // The picture (1344 x 756) as big as fits, and the name in its empty box at the bottom.
+        function layoutAthaan() {
+          var k = Math.min(window.innerWidth / 1344, window.innerHeight / 756), pic = $('athaan-pic').style, n = $('athaan-prayer').style;
+          pic.width = 1344 * k + 'px'; pic.height = 756 * k + 'px';
+          n.left = 392 * k + 'px'; n.top = 729 * k + 'px'; n.width = 560 * k + 'px'; n.height = 27 * k + 'px'; n.fontSize = 27 * k * 0.8 + 'px';
+        }
+        window.addEventListener('resize', layoutAthaan);
+        $('athaan').onclick = function () {
+          athaanUntil = 0;
+          $('athaan').className = 'over hidden';
+        };
+
+        // ---- overnight: a dark clock --------------------------------------------------------
+        function isNight() {
+          var n = nowMinutes(), a = minutesOf(NIGHT_FROM), b = minutesOf(NIGHT_TO);
+          return a <= b ? n >= a && n < b : n >= a || n < b;
+        }
+        function renderNight() {
+          var dark = isNight() && Date.now() - wokeAt > 60000 && Date.now() - lastTouch > 60000;
+          $('night').className = dark ? 'over' : 'over hidden';
+          if (dark) {
+            var a = house && house.away;
+            $('night-sub').innerHTML = a && a.armed ? (a.night ? ico('moon') + 'Night mode is on' : ico('lock') + 'The house is armed') : '';
+          }
+        }
+        $('night').onclick = function () {
+          wokeAt = Date.now();
+          renderNight();
+        };
+
+        function touched() {
+          lastTouch = Date.now();
+        }
+        document.addEventListener('touchstart', touched, true);
+        document.addEventListener('mousedown', touched, true);
+
+        // ---- a new version of this page on the Pi: reload --------------------------------------
+        // On 21 Dec 2026 the goal card was added, and the iPad kept the old page (and missed the
+        // test goals) until reloaded by hand. The page is asked for every minute; a minute after it
+        // first comes back different, it reloads, once nobody's touching it and nothing's taken over.
+        var pageText = null, pageNewSince = 0, sincePage = 0;
+        function checkPage() {
+          var x = new XMLHttpRequest();
+          x.open('GET', '/ipad?v=' + Date.now(), true);
+          x.timeout = 20000;
+          x.onreadystatechange = function () {
+            if (x.readyState !== 4 || x.status !== 200 || !x.responseText) return;
+            if (pageText === null) { pageText = x.responseText; return; }
+            if (x.responseText === pageText) { pageNewSince = 0; return; }
+            if (!pageNewSince) pageNewSince = Date.now();
+          };
+          x.send();
+        }
+        function reloadIfNew() {
+          if (!pageNewSince || Date.now() - pageNewSince < 60000) return;
+          if (Date.now() - lastTouch < 30000 || Date.now() < bellUntil || Date.now() < goalUntil || Date.now() < athaanUntil) return;
+          if (document.activeElement.id || $('login').className === 'over') return;
+          location.reload();
+        }
+
+        // ---- the clock ticks ----------------------------------------------------------------
+        var lastMinute = -1, sinceHouse = 0, sinceDay = 0;
+        setInterval(function () {
+          var d = new Date();
+          if (d.getMinutes() !== lastMinute) {
+            lastMinute = d.getMinutes();
+            renderClock();
+            if (day) renderDay(); // past events fade, the next prayer moves on
+          }
+          if (++sinceHouse >= POLL_S) { sinceHouse = 0; loadHouse(); }
+          renderStale();
+          // Still stale after a while: start again, unless someone's using it right now.
+          if (Date.now() - houseAt > RELOAD_S * 1000 && Date.now() - reloadTried > RELOAD_S * 1000 &&
+              Date.now() - lastTouch > 30000 && !document.activeElement.id && $('login').className !== 'over') {
+            reloadTried = Date.now();
+            // Only if the Pi answers: reloading while it's down would leave Safari's error page.
+            api('GET', '/ipad', null, function (err) { if (!err) location.reload(); });
+          }
+          if (++sinceDay >= DAY_POLL_S) { sinceDay = 0; loadDay(); }
+          if (++sincePage >= 60) { sincePage = 0; checkPage(); }
+          reloadIfNew();
+          if (tab !== DEFAULT_TAB && Date.now() - lastTouch > IDLE_TAB_S * 1000 && !document.activeElement.id) {
+            tab = DEFAULT_TAB;
+            showTab();
+          }
+          if (Date.now() >= bellUntil && $('bell').className === 'over') $('bell').className = 'over hidden';
+          if (Date.now() >= goalUntil && $('goal').className === 'over') $('goal').className = 'over hidden';
+          if (Date.now() >= athaanUntil && $('athaan').className === 'over') $('athaan').className = 'over hidden';
+          renderNight();
+        }, 1000);
+
+        var TAB_NAMES = { lights: ['bulb', 'Lights'], home: ['flame', 'Heating'], door: ['shield', 'Door &amp; alarm'], media: ['tv', 'TV &amp; Echo'] };
+        each($('tabs').getElementsByTagName('button'), function (b) {
+          var t = TAB_NAMES[b.getAttribute('data-tab')];
+          b.innerHTML = ico(t[0]) + t[1];
+        });
+        renderSound();
+        renderClock();
+        loadPhotos();
+        loadHouse();
+        loadDay();
+        checkPage();
+      })();
+    </script>
+  </body>
+</html>

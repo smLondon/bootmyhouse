@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Family Dashboard</title>
+    <script>
+      // Old TV browsers don't support `gap` in flex layouts; flag them so the
+      // fallback spacing (see postcss.config.js) applies...
+      (function () {
+        var d = document.createElement('div');
+        d.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute';
+        d.appendChild(document.createElement('div'));
+        d.appendChild(document.createElement('div'));
+        document.documentElement.appendChild(d);
+        if (d.scrollHeight !== 1) document.documentElement.className += ' no-flex-gap';
+        d.parentNode.removeChild(d);
+        // ...nor :where(), which the app's styles use (see postcss.config.js).
+        try {
+          document.querySelector(':where(html)');
+        } catch (e) {
+          document.documentElement.className += ' no-where';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <!--
+      If the app hasn't started after 20 s (e.g. a TV browser too old for it),
+      show why, plus the browser's version, instead of a blank screen.
+      Plain old JavaScript on purpose, so it runs everywhere.
+    -->
+    <script>
+      (function () {
+        var errors = [];
+        // Capture phase, so files that fail to load (which don't bubble) are listed too.
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) {
+            errors.push('Could not load ' + (t.src || t.href).split('/').pop());
+            return;
+          }
+          // Safari 10.1 (iOS 10) runs the legacy build's inline nomodule entry even
+          // though it also loads the build another way: that System error is harmless.
+          if (/System/.test(e.message || '') && !/\.js$/.test(e.filename || '')) return;
+          errors.push((e.message || 'Error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+        }, true);
+        // The legacy build's loader (SystemJS) reports failures as rejected promises,
+        // which old browsers never show as errors: catch them as it starts up.
+        try {
+          var sys;
+          Object.defineProperty(window, 'System', {
+            configurable: true,
+            get: function () { return sys; },
+            set: function (v) {
+              sys = v;
+              var imp = v && v.import;
+              if (typeof imp !== 'function') return;
+              v.import = function () {
+                return imp.apply(this, arguments).catch(function (err) {
+                  errors.push('Loader: ' + ((err && (err.stack || err.message)) || err));
+                  throw err;
+                });
+              };
+            },
+          });
+        } catch (e) {}
+        setTimeout(function () {
+          var app = document.getElementById('app');
+          if (!app || app.children.length) return;
+          var box = document.createElement('pre');
+          box.style.cssText = 'color:#f2f5fa;background:#0b0f17;padding:24px;font:16px/1.5 monospace;white-space:pre-wrap;margin:0;height:100%';
+          box.textContent =
+            'The dashboard could not start in this browser.\n\n' +
+            (errors.length ? 'Errors:\n' + errors.join('\n') + '\n\n' : 'No errors reported.\n\n') +
+            'Browser: ' + navigator.userAgent;
+          app.appendChild(box);
+        }, 20000);
+      })();
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,1930 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard Admin</title>
+    <style>
+      :root {
+        --bg: #0b0f17;
+        --panel: #141a26;
+        --raised: #1c2433;
+        --line: rgba(255, 255, 255, 0.1);
+        --ink: #f2f5fa;
+        --ink-2: #b4bccb;
+        --ink-3: #7a8497;
+        --accent: #6aa8ff;
+        --good: #4fd18b;
+        --warm: #ffb547;
+        --bad: #ff7a59;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.5 system-ui, sans-serif;
+        padding: 16px;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0.5rem 0 1.2rem;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+        margin-bottom: 16px;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 0 0 0.6rem;
+      }
+      p {
+        color: var(--ink-2);
+        margin: 0.4rem 0;
+      }
+      .muted {
+        color: var(--ink-3);
+        font-size: 0.9rem;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        background: var(--raised);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 9px 14px;
+        cursor: pointer;
+        min-height: 44px; /* thumb-sized on a phone */
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #06101f;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .row button {
+        flex: 1 1 auto;
+      }
+      .now {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 1.15rem;
+      }
+      .now strong {
+        font-size: 1.4rem;
+      }
+      .pill {
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 2px 9px;
+        border-radius: 99px;
+        background: var(--raised);
+        color: var(--ink-2);
+      }
+      .pill.off {
+        background: #000;
+        color: var(--ink-3);
+        border: 1px solid var(--line);
+      }
+      .pill.dim {
+        color: var(--warm);
+      }
+      .pill.paused {
+        color: var(--accent);
+      }
+      .screens {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .screens button.on {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      code {
+        background: #000;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.9em;
+      }
+      ul.list {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      ul.list li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      ul.list li:first-child {
+        border-top: 0;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        font-weight: 600;
+      }
+      .sub {
+        color: var(--ink-3);
+        font-size: 0.9rem;
+        overflow-wrap: anywhere;
+      }
+      .dot {
+        flex: none;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      .dot.ok {
+        background: var(--good);
+      }
+      .dot.stale {
+        background: var(--warm);
+      }
+      .dot.bad {
+        background: var(--bad);
+      }
+      .dot.idle {
+        background: var(--ink-3);
+      }
+      #tvs li {
+        align-items: flex-start;
+      }
+      #tvs .dot {
+        margin-top: 8px;
+      }
+      .err {
+        color: var(--bad);
+      }
+      #picker {
+        display: none;
+        margin-top: 16px;
+        gap: 20px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      #picker img {
+        width: 220px;
+        height: 220px;
+        background: #fff;
+        border-radius: 8px;
+      }
+      #picker a {
+        color: var(--accent);
+        word-break: break-all;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .grid figure {
+        position: relative;
+        margin: 0;
+        aspect-ratio: 1;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #000;
+      }
+      .grid img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .grid button {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        min-height: 0;
+        padding: 2px 8px;
+        background: rgba(0, 0, 0, 0.7);
+        font-size: 0.8rem;
+      }
+      details summary {
+        cursor: pointer;
+        color: var(--ink-2);
+      }
+      .person {
+        padding: 14px 0;
+        border-top: 1px solid var(--line);
+      }
+      .person:first-child {
+        border-top: 0;
+      }
+      .person .head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .face {
+        flex: none;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        overflow: hidden;
+        background: var(--raised);
+        display: grid;
+        place-items: center;
+        font-weight: 600;
+        color: var(--ink-3);
+      }
+      .face img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      label.button {
+        display: inline-flex;
+        align-items: center;
+        font-weight: 600;
+        background: var(--raised);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 9px 14px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      label.button input {
+        display: none;
+      }
+      .script {
+        margin: 10px 0 0;
+        padding: 12px 14px;
+        border-left: 3px solid var(--line);
+        line-height: 1.5;
+      }
+      select {
+        padding: 7px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: inherit;
+        color: inherit;
+        font: inherit;
+      }
+      .modes button.on {
+        border-color: currentColor;
+        font-weight: 600;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 14px;
+        margin: 10px 0;
+      }
+      .facts dt {
+        color: var(--muted, inherit);
+        opacity: 0.75;
+      }
+      .facts dd {
+        margin: 0;
+      }
+      textarea {
+        width: 100%;
+        margin-top: 10px;
+        font: inherit;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        resize: vertical;
+      }
+      .birthday label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      input[type='date'] {
+        font: inherit;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        color-scheme: dark;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        background: var(--raised);
+        border: 1px solid var(--line);
+        padding: 10px 18px;
+        border-radius: 99px;
+        opacity: 0;
+        transition: opacity 0.3s;
+        pointer-events: none;
+      }
+      #toast.show {
+        opacity: 1;
+      }
+      .kidsroom { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+      .krday span { display: block; font-weight: 600; margin-bottom: 4px; }
+      .krday textarea { margin-top: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Family Dashboard</h1>
+
+      <section>
+        <h2>On the screen</h2>
+        <p class="muted">The buttons go to every display showing the dashboard.</p>
+        <ul class="list" id="now"><li class="muted">Waiting for the displays to report…</li></ul>
+        <div class="row">
+          <button data-action="prev">◀ Previous</button>
+          <button data-action="pause" id="pauseBtn">Pause</button>
+          <button data-action="next">Next ▶</button>
+        </div>
+        <div class="screens" id="screens"></div>
+      </section>
+
+      <section>
+        <h2>The Pi</h2>
+        <p class="muted">How the machine running the dashboard is doing. Amber or red is worth a look: on 21 Nov it ran out of memory and froze for minutes at a time.</p>
+        <ul class="list" id="system"><li class="muted">Checking…</li></ul>
+      </section>
+
+      <section>
+        <h2>House health</h2>
+        <p class="muted">
+          Once a day the dashboard looks over the last week's logs for devices going wrong slowly: sensors going quiet
+          or dropping off, batteries draining fast, steam that's slow to clear, the IR blaster missing the TV, lamps
+          switched straight back by hand, the rain sensor and the appliances. Code finds the patterns; the model on our
+          own server (never Gemini) writes the recommendations.
+        </p>
+        <div id="triage"><p class="muted">Checking…</p></div>
+      </section>
+
+
+      <section>
+        <h2>Night mode</h2>
+        <p id="nightInfo" class="muted"></p>
+        <div class="row">
+          <button data-action="wake" data-minutes="30">Wake for 30 min</button>
+          <button data-action="sleep" data-minutes="480">Screen off now</button>
+          <button data-action="auto">Back to schedule</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>To do</h2>
+        <p class="muted">Tick off things you've dealt with. They leave the screen, and Gemini won't list them again for 30 days.</p>
+        <ul class="list" id="todo"></ul>
+        <div class="row"><button id="restore">Bring back ticked-off items</button></div>
+      </section>
+
+      <section>
+        <h2>Family</h2>
+        <p class="muted">
+          A photo and notes for each person: things to do or what's on this week, one per line. Calendar events that
+          mention their name are added automatically. Their date of birth drives the birthday countdown; untick
+          "Show age" for anyone who'd rather not have it on the screen.
+        </p>
+        <div id="family"></div>
+      </section>
+
+      <section>
+        <h2>Kids' room</h2>
+        <p class="muted">
+          What the children need for school, one thing per line, e.g. <em>PE kit</em>. Start a line with a name
+          (<em>Noor: PE kit</em>) when it's only one of theirs. Their display shows the day's list in the morning and
+          the next school day's in the evening, under "For tomorrow", with "Every school day" added. Holidays and
+          INSET days come from the family calendar (all-day events like "Half term"), so nothing shows then.
+        </p>
+        <div id="kidsroom" class="kidsroom"></div>
+        <div class="row"><button class="primary" id="kidsroomSave">Save timetable</button></div>
+      </section>
+
+      <section>
+        <h2>Photo slideshow</h2>
+        <p id="conn">Checking…</p>
+        <p id="count"></p>
+        <button id="add" class="primary" disabled>Add photos from Google Photos</button>
+        <div id="picker">
+          <img id="qr" alt="QR code for the Google Photos picker" />
+          <div>
+            <p><strong>Scan with your phone</strong>, or open:</p>
+            <p><a id="link" target="_blank" rel="noopener"></a></p>
+            <p id="state"></p>
+          </div>
+        </div>
+        <details style="margin-top: 14px">
+          <summary>Photos on the dashboard</summary>
+          <p class="muted">Remove any you don't want shown.</p>
+          <div class="grid" id="grid"></div>
+        </details>
+      </section>
+
+      <section>
+        <h2>Heating assistant</h2>
+        <p class="muted">
+          Turns the Hive thermostat down once no motion sensor has seen anyone for an hour (or straight away in away
+          mode), and back up in time for when someone's usually home, learned from past weeks' movement. It only ever turns down to between 15° and 22°, puts back exactly what you'd
+          set, leaves the heating alone at night and if anyone changes the thermostat themselves. "Watch only" changes
+          nothing and shows what it would have done.
+        </p>
+        <p id="heatStatus"><span class="muted">Checking…</span></p>
+        <div class="row modes" id="heatModes">
+          <button data-mode="off">Off</button>
+          <button data-mode="watch">Watch only</button>
+          <button data-mode="auto">Automatic</button>
+        </div>
+        <dl class="facts" id="heatFacts"></dl>
+        <div id="heatInsights"></div>
+        <details>
+          <summary>Phones</summary>
+          <p class="muted">
+            Choose whose each phone is. Devices are listed by the name your router gives them, most recently seen first.
+            A phone needs a fixed address on the home Wi-Fi: on an iPhone, Wi-Fi → (i) → Private Wi-Fi Address: Fixed;
+            on Android, the network's privacy setting: "Use randomised MAC".
+          </p>
+          <ul class="list" id="phones"></ul>
+          <p class="muted">
+            Or add a phone by its MAC address, from the phone's own settings: on an iPhone, Wi-Fi → (i) → Wi-Fi Address;
+            on Android, Wi-Fi → the home network → MAC address (the randomised one, not the device's own).
+          </p>
+          <form class="row" id="addPhone">
+            <input id="phoneMac" placeholder="aa:bb:cc:dd:ee:03" autocomplete="off" spellcheck="false" required />
+            <select id="phonePerson" required></select>
+            <button>Add</button>
+          </form>
+          <p class="muted">
+            <strong>Tailscale</strong> (more dependable): with the Tailscale app on a phone, signed in to your tailnet and
+            left on, the Pi asks it over Tailscale every minute. A sleeping phone answers that better than the Wi-Fi, and
+            Tailscale says whether it reached the phone through the home network (home) or from outside (out, at once).
+          </p>
+          <ul class="list" id="tsPhones"></ul>
+        </details>
+        <details>
+          <summary>What it's done</summary>
+          <ul class="list" id="heatActions"></ul>
+        </details>
+      </section>
+
+      <section>
+        <h2>Away mode</h2>
+        <p class="muted">
+          Scan the NFC tag at the front door on the way out to arm the house: the Blink cameras arm, movement alerts
+          your phones, and after a minute's grace for disarming on the way in, the Echos sound an alarm. Scan it again
+          and press Disarm on the way in (or disarm on the phone page). <strong>Night mode</strong>
+          is the same with upstairs ignored (the sensors under <code>security: upstairs:</code>); it comes on by itself from
+          00:30 once nothing has moved downstairs for 10 minutes and the TV's off, and goes off at 06:00.
+        </p>
+        <p id="awayStatus"><span class="muted">Checking…</span></p>
+        <div class="row modes" id="awayModes">
+          <button data-armed="false">Disarmed</button>
+          <button data-armed="true">Armed</button>
+          <button data-armed="night">Night mode</button>
+        </div>
+        <details>
+          <summary>Set up the tag and the phones</summary>
+          <p><strong>The tag:</strong> in an NFC app such as NFC Tools, choose Write → Add a record → URL, paste this
+            address, then hold a tag to the phone. It only works on the home Wi-Fi. Anyone who scans the tag can arm or disarm,
+            so keep it inside the door.</p>
+          <div class="row"><input id="awayTag" readonly style="flex: 1" /><button id="awayCopy">Copy</button></div>
+          <p><strong>Phone alerts:</strong> install the <em>ntfy</em> app on each phone, tap +, and subscribe to the topic
+            below (server: ntfy.sh). Allow its notifications, and on Android let it use "Alarms" priority so urgent alerts
+            sound even on silent.</p>
+          <div class="row"><input id="awayTopic" readonly style="flex: 1" /></div>
+          <div class="row" style="margin-top: 10px">
+            <button id="awayTestPhones">Test phone alert</button>
+            <button id="awayTestAlarm">Test the alarm sound</button>
+            <button id="awayTestLights">Test the alarm lights</button>
+            <button id="awayNewTag">New tag address</button>
+          </div>
+        </details>
+        <details>
+          <summary>What's happened</summary>
+          <ul class="list" id="awayEvents"></ul>
+        </details>
+      </section>
+
+      <section>
+        <h2>Car display</h2>
+        <p class="muted">
+          The CYD in the car shows the house's logbook as it happens. Away from home it reaches the Pi over the
+          internet (Tailscale Funnel, for this one address only), so it's off unless you switch it on here. While it's
+          off, the address answers "not found" to everyone, the car display included.
+        </p>
+        <p id="carStatus"><span class="muted">Checking…</span></p>
+        <div class="row modes" id="carModes">
+          <button data-car="off">Off</button>
+          <button data-car="8">On for 8 hours</button>
+          <button data-car="on">On</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Blink cameras</h2>
+        <p class="muted">
+          Arms the cameras every night (and in away and night mode), and
+          disarms them when the night's over. It only disarms what it armed itself, and if someone disarms in the Blink app it
+          leaves them alone until next time. Movement while armed is announced on the Echo. Away mode arms them even
+          when this is off.
+        </p>
+        <p id="blinkStatus"><span class="muted">Checking…</span></p>
+        <div class="row modes" id="blinkModes">
+          <button data-mode="off">Off</button>
+          <button data-mode="auto">Automatic</button>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <label><input type="checkbox" id="blinkAlerts" /> Announce movement on the Echo</label>
+          <button id="blinkTest">Test announcement</button>
+        </div>
+        <details>
+          <summary>What it's seen and done</summary>
+          <ul class="list" id="blinkEvents"></ul>
+        </details>
+      </section>
+
+      <section>
+        <h2>Zigbee devices</h2>
+        <p class="muted">
+          Room sensors and smart plugs, through the Zigbee dongle on the Pi. To add one: press <strong>Pair a device</strong>,
+          then hold the device's button for about 5 seconds until its light flashes. Name each sensor after its room
+          (that's its name on the Home screen), each plug after its appliance, and a vibration sensor stuck on a washing
+          machine or dryer after it too (e.g. "Washing machine sensor"), as listed under <code>zigbee: appliances:</code> in
+          config.yaml.
+        </p>
+        <p id="zigbeeStatus"><span class="muted">Checking…</span></p>
+        <div class="row"><button id="zigbeePair">Pair a device</button></div>
+        <div id="zigbeeSupplies"></div>
+        <ul class="list" id="zigbeeDevices"></ul>
+      </section>
+
+      <section>
+        <h2>SONOFF WiFi plugs</h2>
+        <p class="muted">
+          Lamps on SONOFF plugs, switched over the home network. Turn on <strong>LAN control</strong> for each plug in the
+          eWeLink app, then press <strong>Connect eWeLink</strong> and sign in once so the Pi gets the plugs' keys (sign in
+          again after adding a plug). Use them as <code>sonoff: &lt;name in eWeLink&gt;</code> under <code>lights:</code> in
+          config.yaml.
+        </p>
+        <p id="ewelinkStatus"><span class="muted">Checking…</span></p>
+        <div class="row">
+          <a id="ewelinkConnect" href="/api/lights/ewelink/login"><button type="button">Connect eWeLink</button></a>
+          <button type="button" id="ewelinkSignal" hidden>Check Wi-Fi signals</button>
+        </div>
+        <ul class="list" id="ewelinkDevices"></ul>
+      </section>
+
+      <section>
+        <h2>Spotify</h2>
+        <p class="muted">
+          What's playing, and on which Echo or speaker, shown in that room on the House screen. Make an app at
+          <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com</a>
+          (its owner needs Premium; tick <strong>Web API</strong>) with the Redirect URI below, add each family member's
+          Spotify email under its <strong>User Management</strong>, and paste its Client ID here.
+        </p>
+        <p id="spotifyStatus"><span class="muted">Checking…</span></p>
+        <form class="row" id="spotifyApp">
+          <input id="spotifyClient" placeholder="Client ID" autocomplete="off" spellcheck="false" style="flex: 1" />
+          <button>Save</button>
+        </form>
+        <div class="row" id="spotifyConnectRow" hidden>
+          <button type="button" id="spotifyConnect">Connect a Spotify account</button>
+          <button type="button" id="spotifyDevicesNow">Look for devices</button>
+        </div>
+        <form id="spotifyFinish" hidden>
+          <p class="muted">
+            Sign in on the Spotify page that opened and press Agree. It then goes to a page that won't load (on
+            127.0.0.1): copy that page's whole address from the address bar and paste it here.
+          </p>
+          <div class="row">
+            <input id="spotifyPasted" placeholder="https://127.0.0.1:8888/callback?code=…" autocomplete="off" spellcheck="false" style="flex: 1" />
+            <button>Finish</button>
+          </div>
+        </form>
+        <ul class="list" id="spotifyAccounts"></ul>
+        <ul class="list" id="spotifyDevices"></ul>
+      </section>
+
+      <section>
+        <h2>Google Sheets log</h2>
+        <p class="muted">
+          Temperatures every 5 minutes (with whether the heating's on), comings and goings, and dishwasher cycles, in a
+          spreadsheet in your Google Drive. Rows are sent in batches every 15 minutes.
+        </p>
+        <p id="sheetsStatus"><span class="muted">Checking…</span></p>
+        <div class="row"><button id="sheetsSend">Send now</button></div>
+      </section>
+
+      <section>
+        <h2>Morning briefing</h2>
+        <p id="briefingInfo" class="muted">Checking…</p>
+        <details>
+          <summary>What it would say now</summary>
+          <p class="script" id="briefingText"></p>
+        </details>
+        <div class="row" style="margin-top: 14px"><button id="briefingSend">Say it now</button></div>
+      </section>
+
+      <section>
+        <h2>TV</h2>
+        <p id="tvInfo" class="muted">Checking…</p>
+        <ul class="list" id="tvs"></ul>
+        <div class="row"><button id="tvSearch">Search for TVs</button></div>
+      </section>
+
+      <section>
+        <h2>Data sources</h2>
+        <ul class="list" id="sources"></ul>
+      </section>
+
+      <section>
+        <h2>Tools</h2>
+        <div class="row">
+          <button id="ding">Test doorbell alert</button>
+          <button data-action="reload">Reload dashboard</button>
+        </div>
+        <p class="muted" id="pw"></p>
+      </section>
+    </main>
+    <div id="toast"></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+      const SCREEN_NAMES = {
+        calendar: 'Calendar',
+        inbox: 'To do',
+        prayer: 'Prayer times',
+        weather: 'Weather',
+        home: 'Home',
+        football: 'Football',
+        photos: 'Photos',
+        worldclock: 'World clock',
+        travel: 'Travel',
+        family: 'Family',
+        today: 'Today',
+        birthdays: 'Birthdays',
+        shopping: 'Shopping',
+      };
+      const SOURCE_NAMES = {
+        calendar: 'Google Calendar',
+        inbox: 'Email digest (Gmail + Gemini)',
+        hive: 'Hive heating',
+        octopus: 'Octopus Energy',
+        ring: 'Ring doorbell',
+        photos: 'Photos',
+        weather: 'Weather (Open-Meteo)',
+        prayer: 'Prayer times',
+        news: 'News & sport (BBC)',
+        football: 'Football (football-data.org)',
+        travel: 'Travel (TfL, National Rail, Google)',
+        family: 'Family (calendar + your notes)',
+        today: 'Today at a glance (Gemini)',
+        birthdays: 'Birthdays (your dates + calendar parties)',
+        shopping: 'Shopping list (LystBot)',
+        briefing: 'Morning briefing (Voice Monkey)',
+        presence: "Who's home (phones on the Wi-Fi)",
+        heating: 'Heating assistant',
+        tv: 'TV: LG TVs and Chromecasts (finds them on the home network)',
+        blink: 'Blink cameras',
+        zigbee: 'Zigbee sensors and plugs (Zigbee2MQTT)',
+        sheets: 'Google Sheets log',
+        security: 'Away mode (NFC tag, phone alerts, alarm)',
+      };
+      const MODE_NAMES = { day: 'On', dim: 'Dimmed', off: 'Screen off' };
+
+      function toast(msg) {
+        $('toast').textContent = msg;
+        $('toast').classList.add('show');
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => $('toast').classList.remove('show'), 2200);
+      }
+
+      function ago(ts) {
+        if (!ts) return 'never';
+        const m = Math.round((Date.now() / 1000 - ts) / 60);
+        if (m < 1) return 'just now';
+        if (m < 60) return `${m} min ago`;
+        const h = Math.round(m / 60);
+        return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+      }
+
+      async function api(method, url, body) {
+        const r = await fetch(url, {
+          method,
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (!r.ok) {
+          let msg = `HTTP ${r.status}`;
+          try {
+            msg = (await r.json()).detail ?? msg;
+          } catch {}
+          throw new Error(msg);
+        }
+        return r.json();
+      }
+
+      async function control(action, extra = {}) {
+        try {
+          await api('POST', '/api/admin/control', { action, ...extra });
+          toast('Sent');
+          setTimeout(loadStatus, 900);
+        } catch (e) {
+          toast(e.message);
+        }
+      }
+
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-action]');
+        if (!b) return;
+        const extra = {};
+        if (b.dataset.minutes) extra.minutes = Number(b.dataset.minutes);
+        if (b.dataset.screen) extra.screen = Number(b.dataset.screen);
+        let action = b.dataset.action;
+        if (b.id === 'pauseBtn' && b.dataset.paused === '1') action = 'resume';
+        control(action, extra);
+      });
+
+      // --- Status, screen and night mode -------------------------------------
+
+      // Each figure: [level, title, detail]; level ok | stale (amber) | bad (red).
+      function renderSystem(y) {
+        if (!y) return;
+        const rows = [];
+        const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const m = y.memory ?? {};
+        if (m.available != null) {
+          const pct = (m.available / m.total) * 100;
+          const low = y.day?.lowest_available;
+          rows.push([
+            m.available < 100 ? 'bad' : m.available < 200 ? 'stale' : 'ok',
+            `Memory: ${m.available} MB free of ${m.total} MB (${Math.round(pct)}%)`,
+            low ? `Lowest in the last day: ${low.mb} MB, at ${time(low.at)}` : 'Under 200 MB free, it starts to slow down; under 100 MB, it can freeze',
+          ]);
+        }
+        const sw = y.swap ?? {};
+        if (sw.total) rows.push([sw.used / sw.total > 0.8 ? 'bad' : sw.used / sw.total > 0.5 ? 'stale' : 'ok', `Swap: ${sw.used} MB used of ${sw.total} MB`, 'Compressed memory, used when the real memory runs short']);
+        if (y.load) {
+          const per = y.load[0] / (y.cpus || 1);
+          const high = y.day?.highest_load;
+          rows.push([
+            per > 2 ? 'bad' : per > 1 ? 'stale' : 'ok',
+            `Load: ${y.load.map((x) => x.toFixed(2)).join(', ')} (1, 5 and 15 minutes; ${y.cpus} cores)`,
+            high ? `Highest in the last day: ${high.load.toFixed(1)}, at ${time(high.at)}` : 'Above the number of cores, things are waiting',
+          ]);
+        }
+        if (y.temperature != null) rows.push([y.temperature >= 80 ? 'bad' : y.temperature >= 70 ? 'stale' : 'ok', `Temperature: ${y.temperature}°C`, 'It slows itself down at 80°C']);
+        if (y.throttled) {
+          const t = y.throttled;
+          rows.push([
+            t.now.length ? 'bad' : t.since_start.length ? 'stale' : 'ok',
+            t.now.length ? `Power or heat: ${t.now.join(', ')}` : 'Power and heat: fine',
+            t.since_start.length ? `Since it started: ${t.since_start.join(', ')} (under-voltage means the charger isn't up to it)` : 'No under-voltage or slowing down since it started',
+          ]);
+        }
+        const d = y.disk ?? {};
+        if (d.total) {
+          const pct = (d.used / d.total) * 100;
+          rows.push([pct > 90 ? 'bad' : pct > 80 ? 'stale' : 'ok', `Disk: ${(d.used / 1024).toFixed(1)} GB used of ${(d.total / 1024).toFixed(0)} GB (${Math.round(pct)}%)`, '']);
+        }
+        if (y.wifi != null) rows.push([y.wifi < -80 ? 'bad' : y.wifi < -70 ? 'stale' : 'ok', `Wi-Fi: ${y.wifi} dBm`, 'Better than -70 is fine; below -80 it drops out']);
+        if (y.uptime != null) {
+          const dd = Math.floor(y.uptime / 86400), hh = Math.floor((y.uptime % 86400) / 3600), mm = Math.floor((y.uptime % 3600) / 60);
+          rows.push(['ok', `Running for ${dd ? `${dd} d ` : ''}${hh} h ${mm} min`, 'Since it last started']);
+        }
+        $('system').innerHTML = rows
+          .map(([cls, title, sub]) => `<li><span class="dot ${cls}"></span><div class="grow"><div class="title">${esc(title)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div></li>`)
+          .join('');
+      }
+
+      async function loadStatus() {
+        let s;
+        try {
+          s = await api('GET', '/api/admin/status');
+        } catch (e) {
+          $('now').innerHTML = `<span class="err">${esc(e.message)}</span>`;
+          return;
+        }
+        const scrs = s.screens ?? [];
+        $('now').innerHTML = scrs.length
+          ? scrs
+              .map(
+                (d) => `<li><span class="dot ${d.mode === 'off' ? 'idle' : 'ok'}"></span>
+              <div class="grow"><div class="title">${esc(d.name)} <span class="sub">${esc(d.host)}</span></div>
+              <div class="sub"><strong>${esc(d.screen ?? '?')}</strong>
+                <span class="pill ${esc(d.mode)}">${esc(MODE_NAMES[d.mode] ?? d.mode)}</span>
+                ${d.paused ? '<span class="pill paused">Paused</span>' : ''}</div></div></li>`,
+              )
+              .join('')
+          : '<li class="muted">No display is showing the dashboard right now.</li>';
+        const allPaused = scrs.length > 0 && scrs.every((d) => d.paused);
+        $('pauseBtn').textContent = allPaused ? 'Resume' : 'Pause';
+        $('pauseBtn').dataset.paused = allPaused ? '1' : '0';
+
+        $('screens').innerHTML = s.rotation
+          .map((name, i) => {
+            const label = SCREEN_NAMES[name] ?? name;
+            const on = scrs.some((d) => d.screen === label) ? 'on' : '';
+            return `<button class="${on}" data-action="show" data-screen="${i}">${esc(label)}</button>`;
+          })
+          .join('');
+
+        renderSystem(s.system);
+
+        const n = s.night;
+        $('nightInfo').textContent = n
+          ? [
+              n.dim && `Dims ${n.dim}`,
+              n.dark && `screen off ${n.dark}`,
+              n.wake_before_fajr ? `wakes ${n.wake_before_fajr} min before Fajr` : null,
+            ]
+              .filter(Boolean)
+              .join(', ')
+              .replace(/^./, (c) => c.toUpperCase()) + '. A tap or key press on the screen wakes it too.'
+          : 'No night schedule set (see `night:` in config.yaml).';
+
+        $('sources').innerHTML = s.providers
+          .map((p) => {
+            const cls = !p.error ? 'ok' : p.has_data ? 'stale' : 'bad';
+            const state = !p.error ? `Updated ${ago(p.updated_at)}` : p.has_data ? `Showing data from ${ago(p.updated_at)}` : 'Not working';
+            return `<li><span class="dot ${cls}"></span>
+              <div class="grow"><div class="title">${esc(SOURCE_NAMES[p.id] ?? p.id)}</div>
+              <div class="sub">${state}${p.error ? ` · <span class="err">${esc(p.error)}</span>` : ''}</div></div>
+              <button data-refresh="${esc(p.id)}">Refresh</button></li>`;
+          })
+          .join('');
+
+        $('pw').textContent = s.password_set
+          ? 'This page is password-protected.'
+          : 'No ADMIN_PASSWORD set, so this page only works on the dashboard machine itself.';
+      }
+
+      $('sources').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-refresh]');
+        if (!b) return;
+        b.disabled = true;
+        b.textContent = '…';
+        try {
+          await api('POST', '/api/refresh/' + b.dataset.refresh);
+          toast('Refreshed');
+        } catch (err) {
+          toast(err.message);
+        }
+        await loadStatus();
+        loadTodo();
+      });
+
+      $('ding').onclick = async () => {
+        try {
+          await api('POST', '/api/ring/test');
+          toast('Doorbell alert shown');
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+
+      // --- Heating assistant ----------------------------------------------------
+
+      const hhmm = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const dayTime = (t) =>
+        new Date(t * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      const SETTING_NAMES = {
+        setback: (v) => `turn down to ${v}°`,
+        away_minutes: (v) => `wait ${v} min after the last movement`,
+        min_saving_minutes: (v) => `only turn down for at least ${v} min`,
+        preheat_margin_minutes: (v) => `start warming up ${v} min earlier than needed`,
+      };
+
+      let triagePoll = null;
+      async function loadTriage() {
+        let d;
+        try {
+          d = await api('GET', '/api/triage');
+        } catch (err) {
+          $('triage').innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+          return;
+        }
+        const r = d.result;
+        const COLOURS = { high: '#ff453a', medium: '#ff9f0a', low: '#8e8e93' };
+        const badge = (p) =>
+          `<span style="color:${COLOURS[p] || COLOURS.low};font-weight:600;text-transform:uppercase;font-size:12px">${esc(p)}</span>`;
+        let html = '';
+        if (!r) {
+          html = `<p class="muted">Not run yet: it runs at ${esc(d.at)}.</p>`;
+        } else {
+          const byId = Object.fromEntries(r.findings.map((f) => [f.id, f]));
+          const by = r.source === 'ollama' ? 'recommendations by the model on our server' : 'the findings alone';
+          html += `<p class="muted">${dayTime(r.at)} · the last ${r.days} days · ${by}</p>`;
+          if (r.summary) html += `<p>${esc(r.summary)}</p>`;
+          if (r.error) html += `<p class="muted">The model couldn't help this time (${esc(r.error)}), so here are the findings on their own.</p>`;
+          const used = new Set();
+          if (r.recommendations?.length) {
+            html += `<ul class="list">${r.recommendations
+              .map((rec) => {
+                rec.refs.forEach((i) => used.add(i));
+                const facts = rec.refs.map((i) => byId[i]?.text).filter(Boolean);
+                return `<li><div class="grow"><div class="title">${badge(rec.priority)} ${esc(rec.text)}</div>
+                  ${facts.map((t) => `<div class="sub">${esc(t)}</div>`).join('')}</div></li>`;
+              })
+              .join('')}</ul>`;
+          }
+          const rest = r.findings.filter((f) => !used.has(f.id));
+          if (rest.length) {
+            const list = `<ul class="list">${rest
+              .map((f) => `<li><div class="grow">${badge(f.severity)} ${esc(f.text)}</div></li>`)
+              .join('')}</ul>`;
+            html += r.recommendations?.length
+              ? `<details><summary>Also noticed (${rest.length})</summary>${list}</details>`
+              : list;
+          }
+          if (r.health_since) {
+            const days = (Date.now() / 1000 - r.health_since) / 86400;
+            if (days < 14)
+              html += `<p class="muted">The health log started ${new Date(r.health_since * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: sensors dropping off, batteries, humidity and the IR blaster show up once it has a week or two.</p>`;
+          }
+        }
+        html += `<div class="row"><button id="triageRun" ${d.running ? 'disabled' : ''}>${d.running ? 'Looking…' : 'Look now'}</button></div>`;
+        $('triage').innerHTML = html;
+        $('triageRun').onclick = async (e) => {
+          e.target.disabled = true;
+          e.target.textContent = 'Looking…';
+          try {
+            await api('POST', '/api/triage/run');
+          } catch (err) {
+            toast(err.message);
+          }
+          loadTriage();
+        };
+        clearTimeout(triagePoll);
+        if (d.running) triagePoll = setTimeout(loadTriage, 10000);
+      }
+
+      async function loadHeating() {
+        const entry = await (await fetch('/api/data/heating')).json().catch(() => null);
+        const h = entry?.data;
+        if (!h) {
+          $('heatStatus').textContent = 'Not enabled (see `heating:` in config.yaml).';
+          $('heatModes').hidden = true;
+          return;
+        }
+        $('heatStatus').innerHTML = `<strong>${esc(h.status)}</strong>`;
+        for (const b of $('heatModes').querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === h.mode);
+        $('heatActions').innerHTML =
+          h.actions
+            .map((a) => `<li><div class="grow"><div class="title">${esc(a.text)}</div>
+              <div class="sub">${dayTime(a.t)}${a.done || a.kind === 'note' ? '' : ' · watch only, not done'}</div></div></li>`)
+            .join('') || '<li class="muted">Nothing yet.</li>';
+
+        let d;
+        try {
+          d = await api('GET', '/api/heating');
+        } catch (e) {
+          return;
+        }
+        const m = h.model;
+        const facts = [];
+        if (m) {
+          facts.push([
+            'Heat loss',
+            m.learned.includes('loss')
+              ? `${(m.loss * 100).toFixed(1)}% of the inside–outside difference an hour (from ${Math.round(m.cooling_hours)} h of readings)`
+              : 'Still learning (needs a couple of hours with the heating off)',
+          ]);
+          facts.push([
+            'Boiler',
+            m.learned.includes('gain')
+              ? `warms the house ${m.gain.toFixed(1)}° an hour, before losses (from ${Math.round(m.heating_hours)} h)`
+              : 'Still learning (needs an hour or so of the boiler running)',
+          ]);
+        }
+        const w = d.report.week;
+        facts.push(['This week', `house empty ${w.empty_hours} h, turned down ${w.turned_down_hours} h` +
+          (w.saved_kwh != null ? `, about ${w.saved_kwh} kWh of gas saved (${w.saved_pence}p)` : '')]);
+        for (const [person, days] of Object.entries(d.routines)) {
+          facts.push([person, Object.entries(days).map(([day, v]) => `${day} ${v.out}–${v.back}`).join(', ')]);
+        }
+        if (!Object.keys(d.routines).length) facts.push(['Routines', 'None learned yet: it needs two of the same weekday']);
+        $('heatFacts').innerHTML = facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+
+        const ins = d.insights;
+        const pending = (ins?.suggestions ?? []).filter((s) => s.status === 'pending');
+        $('heatInsights').innerHTML =
+          (ins
+            ? `<p><strong>Gemini's notes</strong> <span class="muted">· ${dayTime(ins.at)}</span><br>${esc(ins.summary)}</p>` +
+              (ins.observations.length ? `<ul>${ins.observations.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : '') +
+              (pending.length
+                ? `<ul class="list">${pending
+                    .map((s) => `<li><div class="grow"><div class="title">Suggestion: ${esc(SETTING_NAMES[s.setting](s.value))}
+                      <span class="muted">(now ${esc(s.from)})</span></div><div class="sub">${esc(s.reason)}</div></div>
+                      <button data-sug="${esc(s.id)}" data-verdict="accept">Accept</button>
+                      <button data-sug="${esc(s.id)}" data-verdict="dismiss">Dismiss</button></li>`)
+                    .join('')}</ul>`
+                : '')
+            : '<p class="muted">Gemini looks over the logs each evening and suggests changes here for you to accept or dismiss.</p>') +
+          '<div class="row"><button id="heatAsk">Ask Gemini now</button></div>';
+        $('heatAsk').onclick = async (e) => {
+          e.target.disabled = true;
+          e.target.textContent = 'Thinking…';
+          try {
+            await api('POST', '/api/heating/insights');
+          } catch (err) {
+            toast(err.message);
+          }
+          loadHeating();
+        };
+      }
+
+      $('heatModes').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-mode]');
+        if (!b) return;
+        if (b.dataset.mode === 'auto' && !confirm('Let the assistant change the Hive thermostat?')) return;
+        try {
+          await api('PUT', '/api/heating/mode', { mode: b.dataset.mode });
+          toast('Saved');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadHeating();
+      });
+
+      $('heatInsights').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-sug]');
+        if (!b) return;
+        try {
+          await api('POST', `/api/heating/suggestions/${b.dataset.sug}/${b.dataset.verdict}`);
+          toast(b.dataset.verdict === 'accept' ? 'Accepted' : 'Dismissed');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadHeating();
+      });
+
+      async function loadPhones() {
+        let d;
+        try {
+          d = await api('GET', '/api/presence/devices');
+        } catch (e) {
+          $('phones').innerHTML = `<li class="muted">${esc(e.message)}</li>`;
+          return;
+        }
+        const day = Date.now() / 1000 - 86400;
+        const shown = d.devices.filter((x) => x.person || (x.last_seen ?? 0) > day);
+        const options = (sel) =>
+          '<option value="">Not a family phone</option>' +
+          d.members.map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+        $('phones').innerHTML =
+          shown
+            .map((x) => `<li><div class="grow"><div class="title">${esc(x.name || 'Unnamed device')}</div>
+              <div class="sub">${esc(x.mac)}${x.ip ? ` · ${esc(x.ip)}` : ''} · ${x.last_seen ? `seen ${ago(x.last_seen)}` : 'not seen yet'}</div></div>
+              <select data-mac="${esc(x.mac)}">${options(x.person)}</select></li>`)
+            .join('') || '<li class="muted">No devices seen yet. Give it a minute.</li>';
+        $('phonePerson').innerHTML =
+          '<option value="">Whose?</option>' + d.members.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+      }
+
+      async function loadTailscale() {
+        let d;
+        try {
+          d = await api('GET', '/api/presence/tailscale');
+        } catch (e) {
+          $('tsPhones').innerHTML = `<li class="muted">${esc(e.message)}</li>`;
+          return;
+        }
+        const members = (await api('GET', '/api/presence/devices')).members;
+        const options = (sel) =>
+          '<option value="">Not a family phone</option>' +
+          members.map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+        const where = (x) =>
+          !x.person ? (x.online ? 'online' : 'offline')
+          : x.path === 'home' ? 'answering through the home network: home'
+          : x.path === 'away' ? 'answering from outside: out'
+          : x.path === 'relay' ? "answering through Tailscale's relay (could be either)"
+          : x.last_seen ? `last at home ${ago(x.last_seen)}` : 'not answered yet';
+        $('tsPhones').innerHTML = !d.available && !d.devices.length
+          ? '<li class="muted">No other devices on the tailnet (is Tailscale on the Pi?).</li>'
+          : d.devices
+              .map((x) => `<li><div class="grow"><div class="title">${esc(x.name || 'Unnamed device')}</div>
+                <div class="sub">${esc(x.os || 'Tailscale')}${x.ip ? ` · ${esc(x.ip)}` : ''} · ${esc(where(x))}</div></div>
+                <select data-ts="${esc(x.id)}">${options(x.person)}</select></li>`)
+              .join('');
+      }
+
+      $('tsPhones').addEventListener('change', async (e) => {
+        const sel = e.target.closest('select[data-ts]');
+        if (!sel) return;
+        try {
+          await api('PUT', `/api/presence/tailscale/${encodeURIComponent(sel.dataset.ts)}`, { person: sel.value || null });
+          toast('Saved');
+        } catch (err) {
+          toast(err.message);
+        }
+        setTimeout(loadTailscale, 8000);
+        setTimeout(loadHeating, 1500);
+      });
+
+      $('addPhone').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('PUT', `/api/presence/devices/${encodeURIComponent($('phoneMac').value.trim())}`, { person: $('phonePerson').value });
+          $('phoneMac').value = '';
+          toast('Added');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadPhones();
+        setTimeout(loadHeating, 1500);
+      });
+
+      $('phones').addEventListener('change', async (e) => {
+        const sel = e.target.closest('select[data-mac]');
+        if (!sel) return;
+        try {
+          await api('PUT', `/api/presence/devices/${encodeURIComponent(sel.dataset.mac)}`, { person: sel.value || null });
+          toast('Saved');
+        } catch (err) {
+          toast(err.message);
+        }
+        setTimeout(loadHeating, 1500);
+      });
+
+      // --- Blink cameras --------------------------------------------------------
+
+      async function loadBlink() {
+        const entry = await (await fetch('/api/data/blink')).json().catch(() => null);
+        const b = entry?.data;
+        if (!b) {
+          $('blinkStatus').textContent = entry?.error ?? 'Not enabled (see `blink:` in config.yaml).';
+          $('blinkModes').hidden = true;
+          return;
+        }
+        const systems = b.systems.map((n) => `${esc(n.name)} ${n.armed ? 'armed' : 'disarmed'}`).join(' · ');
+        $('blinkStatus').innerHTML =
+          `<strong>${esc(b.status)}</strong>` +
+          (systems ? `<br><span class="muted">${systems}</span>` : '') +
+          (entry.error ? `<br><span class="err">● ${esc(entry.error)}</span>` : '');
+        for (const x of $('blinkModes').querySelectorAll('button')) x.classList.toggle('on', x.dataset.mode === b.mode);
+        $('blinkAlerts').checked = b.alerts;
+        $('blinkEvents').innerHTML =
+          b.events
+            .map((e) => `<li><div class="grow"><div class="title">${esc(e.text)}</div>
+              <div class="sub">${dayTime(e.t)}${e.kind === 'motion' ? (e.announced ? ' · announced' : ` · not announced${e.why_not ? ` (${esc(e.why_not)})` : ''}`) : ''}</div></div></li>`)
+            .join('') || '<li class="muted">Nothing yet.</li>';
+      }
+
+      async function blinkSettings(body) {
+        try {
+          await api('PUT', '/api/blink/settings', body);
+          toast('Saved');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadBlink();
+      }
+
+      $('blinkModes').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-mode]');
+        if (b) blinkSettings({ mode: b.dataset.mode });
+      });
+      $('blinkAlerts').addEventListener('change', (e) => blinkSettings({ alerts: e.target.checked }));
+      $('blinkTest').addEventListener('click', async () => {
+        try {
+          await api('POST', '/api/blink/test');
+          toast('Sent');
+        } catch (err) {
+          toast(err.message);
+        }
+      });
+
+      // --- Zigbee devices ----------------------------------------------------------
+
+      function zigbeeReading(r) {
+        const parts = [];
+        if (r.temperature != null) parts.push(`${r.temperature}°`);
+        if (r.humidity != null) parts.push(`${Math.round(r.humidity)}% humidity`);
+        if (r.power != null) parts.push(`${r.power} W`);
+        if (r.energy != null) parts.push(`${r.energy} kWh in all`);
+        if (r.vibration != null || r.action != null) parts.push(r.vibration || /vibration|tilt|drop/.test(r.action || '') ? 'shaking' : 'still');
+        if (r.presence != null) parts.push(r.presence ? 'someone there' : 'nobody there');
+        else if (r.occupancy != null) parts.push(r.occupancy ? 'movement' : 'no movement');
+        if (typeof r.illuminance === 'number') parts.push(`${r.illuminance} lux`);
+        if (r.battery != null && r.temperature == null) parts.push(`battery ${r.battery}%`);
+        return parts.join(' · ');
+      }
+
+      // A plug's Wi-Fi signal (dBm, from eWeLink): how dependable it'll be.
+      function signal(rssi) {
+        if (rssi == null) return '';
+        const word = rssi >= -60 ? 'good' : rssi >= -70 ? 'OK' : rssi >= -78 ? 'weak: may drop out' : 'very weak: will drop out';
+        return ` · Wi-Fi ${rssi} dBm (${word})`;
+      }
+
+      async function loadEwelink(refresh = false) {
+        let d;
+        try {
+          d = refresh ? await api('POST', '/api/lights/ewelink/refresh') : await api('GET', '/api/lights/ewelink');
+        } catch (e) {
+          $('ewelinkStatus').textContent = e.message;
+          $('ewelinkConnect').hidden = true;
+          return;
+        }
+        $('ewelinkConnect').hidden = !d.configured;
+        $('ewelinkSignal').hidden = !d.connected;
+        $('ewelinkStatus').innerHTML = !d.configured
+          ? 'Not set up: create an app at <a href="https://dev.ewelink.cc" target="_blank" rel="noopener">dev.ewelink.cc</a> with this Redirect URL, then put its <code>EWELINK_APP_ID</code> and <code>EWELINK_APP_SECRET</code> in the Pi\'s .env:' +
+            `<br><code>${esc(d.redirect_url)}</code>`
+          : d.connected
+            ? `Connected${d.devices_at ? ` (keys fetched ${ago(d.devices_at)})` : ''}.`
+            : `Not connected yet. The app's Redirect URL must be <code>${esc(d.redirect_url)}</code>.`;
+        $('ewelinkDevices').innerHTML = d.devices
+          .map(
+            (x) =>
+              `<li><div class="grow">${esc(x.name)}<div class="sub">${esc(x.model || 'SONOFF')} · ${esc(x.id)}${x.online === false ? ' · offline' : ''}${esc(signal(x.rssi))}</div></div></li>`,
+          )
+          .join('');
+      }
+
+      function showSpotify(d) {
+        $('spotifyClient').value = d.client_id || '';
+        $('spotifyConnectRow').hidden = !d.client_id;
+        $('spotifyDevicesNow').hidden = !d.accounts.length;
+        $('spotifyStatus').innerHTML = !d.client_id
+          ? `Not set up. The app's Redirect URI must be <code>${esc(d.redirect_uri)}</code>`
+          : d.accounts.length
+            ? `Following ${d.accounts.length} account${d.accounts.length === 1 ? '' : 's'}. Redirect URI: <code>${esc(d.redirect_uri)}</code>`
+            : `No accounts connected yet. The app's Redirect URI must be <code>${esc(d.redirect_uri)}</code>`;
+        $('spotifyAccounts').innerHTML = d.accounts
+          .map(
+            (a) =>
+              `<li><div class="grow">${esc(a.name)}<div class="sub">${a.error ? esc(a.error) : 'Connected'}</div></div><button data-spotify-remove="${esc(a.id)}">Remove</button></li>`,
+          )
+          .join('');
+        $('spotifyDevices').innerHTML = d.devices
+          .map(
+            (x) =>
+              `<li><div class="grow">${esc(x.name)}<div class="sub">${esc(x.type || 'Device')} · ${esc(x.account || '')} · seen ${ago(x.at)} · ${x.room ? 'in the ' + esc(x.room) : 'no room yet (rooms: under spotify: in config.yaml)'}</div></div></li>`,
+          )
+          .join('');
+      }
+
+      async function loadSpotify(method = 'GET', url = '/api/spotify', body) {
+        try {
+          const d = await api(method, url, body);
+          showSpotify(d);
+          return d;
+        } catch (e) {
+          $('spotifyStatus').textContent = e.message;
+          if (method !== 'GET') toast(e.message);
+        }
+      }
+
+      async function loadZigbee() {
+        let d;
+        try {
+          d = await api('GET', '/api/zigbee/devices');
+        } catch (e) {
+          $('zigbeeStatus').textContent = e.message;
+          $('zigbeePair').hidden = true;
+          return;
+        }
+        $('zigbeePair').hidden = !d.connected;
+        $('zigbeeStatus').innerHTML = !d.connected
+          ? '<span class="err">●</span> Zigbee2MQTT isn\'t running yet (setup: <code>deploy/zigbee/setup.sh</code> on the Pi).'
+          : d.bridge !== 'online'
+            ? '<span class="err">●</span> Zigbee2MQTT is starting, or can\'t reach the USB dongle.'
+            : d.pairing_until
+              ? `<strong>Pairing open until ${hhmm(d.pairing_until)}</strong>: hold the new device's button until its light flashes.`
+              : `Running${d.version ? ` (Zigbee2MQTT ${esc(d.version)})` : ''}, ${d.devices.length} device${d.devices.length === 1 ? '' : 's'}.`;
+        $('zigbeeDevices').innerHTML = d.devices
+          .map((x) => `<li><div class="grow">
+              <div class="row"><input data-ieee="${esc(x.ieee)}" value="${esc(x.name)}" aria-label="Name" />
+                <button data-rename="${esc(x.ieee)}">Rename</button></div>
+              <div class="sub">${esc(x.description || x.model || 'Unknown device')}${x.interviewing ? ' · still pairing…' : ''}${x.supported === false ? ' · not recognised' : ''}
+                ${x.battery != null ? ` · battery ${x.battery}%` : ''}${x.at ? ` · heard ${ago(x.at)}` : ''}</div>
+              <div class="sub">${esc(zigbeeReading(x.reading))}</div></div></li>`)
+          .join('');
+        if (d.pairing_until) setTimeout(loadZigbee, 10000); // show new devices as they join
+
+        // A dishwasher's tablets, salt and rinse aid (appliances with `supplies: true`).
+        const entry = await (await fetch('/api/data/zigbee')).json().catch(() => null);
+        const SUPPLY_NAMES = { salt: 'Salt', rinse_aid: 'Rinse aid' };
+        $('zigbeeSupplies').innerHTML = (entry?.data?.appliances ?? [])
+          .filter((a) => a.supplies)
+          .map((a) => {
+            const s = a.supplies;
+            const cycles = (k) => (k in s.cycles ? `${s.cycles[k]} cycle${s.cycles[k] === 1 ? '' : 's'} since topped up` : 'not recorded yet');
+            return `<p><strong>${esc(a.name)}</strong>${s.low ? ' <span class="err">· tablets running low</span>' : ''}</p>
+              <form class="row" data-supplies="${esc(a.name)}">
+                <label>Tablets left <input type="number" min="0" max="1000" name="tablets" value="${s.tablets ?? ''}" style="width: 6em" /></label>
+                <button>Save</button></form>
+              <ul class="list">${['salt', 'rinse_aid']
+                .map((k) => `<li><div class="grow"><div class="title">${SUPPLY_NAMES[k]}${s.due.includes(k) ? ' <span class="err">· due</span>' : ''}</div>
+                  <div class="sub">${cycles(k)}</div></div>
+                  <button data-topped="${k}" data-appliance="${esc(a.name)}">Just topped up</button></li>`)
+                .join('')}</ul>`;
+          })
+          .join('');
+      }
+
+      async function setSupplies(name, body) {
+        try {
+          await api('PUT', `/api/zigbee/appliances/${encodeURIComponent(name)}/supplies`, body);
+          toast('Saved');
+        } catch (err) {
+          toast(err.message);
+        }
+        setTimeout(loadZigbee, 800);
+      }
+      $('zigbeeSupplies').addEventListener('submit', (e) => {
+        const form = e.target.closest('form[data-supplies]');
+        if (!form) return;
+        e.preventDefault();
+        setSupplies(form.dataset.supplies, { tablets: Number(form.tablets.value) });
+      });
+      $('zigbeeSupplies').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-topped]');
+        if (b) setSupplies(b.dataset.appliance, { topped_up: b.dataset.topped });
+      });
+
+      $('zigbeePair').addEventListener('click', async () => {
+        try {
+          await api('POST', '/api/zigbee/pair');
+          toast('Pairing open for 4 minutes');
+        } catch (err) {
+          toast(err.message);
+        }
+        setTimeout(loadZigbee, 1500);
+      });
+      $('zigbeeDevices').addEventListener('click', async (e) => {
+        const ieee = e.target.closest('button[data-rename]')?.dataset.rename;
+        if (!ieee) return;
+        const name = $('zigbeeDevices').querySelector(`input[data-ieee="${CSS.escape(ieee)}"]`).value;
+        try {
+          await api('PUT', `/api/zigbee/devices/${encodeURIComponent(ieee)}`, { name });
+          toast('Renamed');
+        } catch (err) {
+          toast(err.message);
+        }
+        setTimeout(loadZigbee, 1500);
+      });
+
+      // --- Away mode ------------------------------------------------------------------
+
+      async function loadAway() {
+        let d;
+        try {
+          d = await api('GET', '/api/security');
+        } catch (e) {
+          $('awayStatus').textContent = e.message;
+          $('awayModes').hidden = true;
+          return;
+        }
+        $('awayStatus').innerHTML = d.armed
+          ? `<strong class="err">${d.night ? 'Night mode' : 'Armed'}</strong> since ${hhmm(d.since)}${d.leaving ? ' (time to leave)' : ''}` +
+            (d.night ? ` · upstairs ignored, ends ${hhmm(d.night_ends)}` : '') +
+            (d.pending ? `<br><span class="err">Movement on the ${esc(d.pending.source)}: alarm at ${hhmm(d.pending.alarm_at)}</span>` : '')
+          : `<strong>Disarmed</strong>${d.since ? ` since ${dayTime(d.since)}` : ''}`;
+        $('awayStatus').innerHTML += !d.phones ? '<br><span class="err">● No ntfy_topic set, so no phone alerts.</span>' : '';
+        const mode = d.night ? 'night' : d.armed ? 'true' : 'false';
+        for (const b of $('awayModes').querySelectorAll('button')) b.classList.toggle('on', b.dataset.armed === mode);
+        $('awayTag').value = d.tag_url;
+        $('awayTopic').value = d.ntfy_topic ?? '(not set)';
+        $('awayEvents').innerHTML =
+          d.events.map((e) => `<li><div class="grow"><div class="title">${esc(e.text)}</div><div class="sub">${dayTime(e.t)}</div></div></li>`).join('') ||
+          '<li class="muted">Nothing yet.</li>';
+      }
+
+      $('awayModes').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-armed]');
+        if (!b) return;
+        try {
+          await api('PUT', '/api/security', { armed: b.dataset.armed !== 'false', night: b.dataset.armed === 'night' });
+          toast(b.dataset.armed === 'night' ? 'Night mode on' : b.dataset.armed === 'true' ? 'Armed' : 'Disarmed');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadAway();
+        setTimeout(loadBlink, 3000);
+      });
+      $('awayCopy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText($('awayTag').value);
+          toast('Copied');
+        } catch {
+          $('awayTag').select();
+        }
+      });
+      for (const [id, what] of [['awayTestPhones', 'phones'], ['awayTestAlarm', 'alarm'], ['awayTestLights', 'lights']]) {
+        $(id).addEventListener('click', async () => {
+          try {
+            await api('POST', `/api/security/test/${what}`);
+            toast(what === 'lights' ? 'Lights on for 10 seconds' : 'Sent');
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+      }
+      $('awayNewTag').addEventListener('click', async () => {
+        if (!confirm('Make a new tag address? Tags written with the old one stop working.')) return;
+        try {
+          await api('POST', '/api/security/new-tag');
+          toast('New address: write it to the tag');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadAway();
+      });
+
+      // --- Car display ----------------------------------------------------------------
+
+      async function loadCar() {
+        let d;
+        try {
+          d = await api('GET', '/api/car/settings');
+        } catch (e) {
+          $('carStatus').textContent = e.message;
+          return;
+        }
+        $('carStatus').innerHTML =
+          (d.on ? `<strong class="err">On</strong>${d.until ? `, until ${dayTime(d.until)}` : ''}` : '<strong>Off</strong>') +
+          (d.changed ? ` <span class="muted">(since ${dayTime(d.changed)})</span>` : '') +
+          `<br><span class="muted">The display last looked: ${d.seen ? `${ago(d.seen)}, over ${esc(d.seen_via)}` : 'not since the dashboard started'}</span>` +
+          (d.token_set ? '' : '<br><span class="err">● No CAR_TOKEN in the Pi\'s .env, so it can\'t sign in.</span>');
+        const mode = !d.on ? 'off' : d.until ? '8' : 'on';
+        for (const b of $('carModes').querySelectorAll('button')) b.classList.toggle('on', b.dataset.car === mode);
+      }
+      $('carModes').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-car]');
+        if (!b) return;
+        const on = b.dataset.car !== 'off';
+        try {
+          await api('PUT', '/api/car/settings', { on, hours: b.dataset.car === '8' ? 8 : null });
+          toast(on ? 'Car display on' : 'Car display off');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadCar();
+      });
+
+      // --- Google Sheets log -------------------------------------------------------
+
+      async function loadSheets() {
+        const entry = await (await fetch('/api/data/sheets')).json().catch(() => null);
+        const d = entry?.data;
+        if (!d) {
+          $('sheetsStatus').textContent = entry?.error ?? 'Not enabled (see `sheets:` in config.yaml).';
+          $('sheetsSend').hidden = true;
+          return;
+        }
+        let url = null;
+        try {
+          url = (await api('GET', '/api/sheets')).url;
+        } catch {}
+        const queued = Object.values(d.queued).reduce((a, b) => a + b, 0);
+        $('sheetsStatus').innerHTML =
+          (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Open the spreadsheet</a>` : 'The spreadsheet is made the first time rows are sent.') +
+          `<br><span class="muted">${d.flushed_at ? `Last sent ${ago(d.flushed_at)}` : 'Nothing sent yet'} · ${queued} row${queued === 1 ? '' : 's'} waiting</span>` +
+          (d.error ? `<br><span class="err">● ${esc(d.error.text)}</span>` : '');
+      }
+
+      $('sheetsSend').addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        try {
+          await api('POST', '/api/sheets/send');
+          toast('Sent');
+        } catch (err) {
+          toast(err.message);
+        }
+        e.target.disabled = false;
+        loadSheets();
+      });
+
+      // --- Morning briefing ----------------------------------------------------
+
+      async function loadBriefing() {
+        const entry = await (await fetch('/api/data/briefing')).json().catch(() => null);
+        const b = entry?.data;
+        if (!b) {
+          $('briefingInfo').textContent = 'Not enabled (see `briefing:` in config.yaml).';
+          $('briefingSend').disabled = true;
+          return;
+        }
+        const when = (iso) =>
+          new Date(iso).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+        const parts = [];
+        if (!b.configured) parts.push('Set VOICEMONKEY_TOKEN in .env and the speaker under `briefing: device:` in config.yaml.');
+        else if (b.next) parts.push(`Next: ${when(b.next)}.`);
+        if (b.last) {
+          const at = when(b.last.at * 1000);
+          parts.push(b.last.ok ? `Last sent ${at}.` : `Couldn't send ${at}: ${b.last.error}`);
+        }
+        $('briefingInfo').textContent = parts.join(' ');
+        $('briefingText').textContent = b.preview ?? 'The Today screen is planning tomorrow; the briefing is for the morning.';
+        $('briefingSend').disabled = !b.configured;
+      }
+
+      $('briefingSend').onclick = async () => {
+        $('briefingSend').disabled = true;
+        try {
+          const r = await api('POST', '/api/briefing/send');
+          $('briefingText').textContent = r.text;
+          toast('Sent to the Echo');
+        } catch (e) {
+          toast(e.message);
+        }
+        $('briefingSend').disabled = false;
+      };
+
+      // --- TV ------------------------------------------------------------------
+
+      const TV_HELP = 'Opens the dashboard on the TV: in an LG TV\'s web browser (the first time, the TV asks whether to allow it: press OK on the remote), or cast to a Chromecast.';
+
+      async function loadTvs() {
+        const entry = await (await fetch('/api/data/tv')).json().catch(() => null);
+        const tvs = entry?.data?.tvs;
+        $('tvSearch').disabled = !tvs;
+        if (!tvs) {
+          $('tvInfo').textContent = 'Not enabled (see `tv:` in config.yaml).';
+          return;
+        }
+        $('tvInfo').textContent = tvs.length
+          ? TV_HELP
+          : 'No TV found. Switch the TV on, check it\'s on the home Wi-Fi, then search again.';
+        $('tvs').innerHTML = tvs
+          .map((t) => {
+            const cast = t.kind === 'chromecast';
+            const state = cast
+              ? (t.on ? 'Chromecast, on' : 'Chromecast, not answering: switch its TV on')
+              : t.on ? 'On' : t.can_wake ? 'In standby: it will be switched on' : 'Off: switch it on with the remote first';
+            const more = cast
+              ? (t.on ? '<button data-tv-do="close">Stop casting</button>' : '')
+              : (t.on ? '<button data-tv-do="close">Close it</button><button data-tv-do="toast">Test pop-up</button><button data-tv-do="off">Turn TV off</button>' : '');
+            return `<li data-tv="${esc(t.id)}"><span class="dot ${t.on ? 'ok' : 'idle'}"></span>
+              <div class="grow"><div class="title">${esc(t.name)}</div>
+              <div class="sub">${state} · ${esc(t.host)}${t.paired ? '' : ' · not paired yet'}</div>
+              <div class="row">
+                <button class="primary" data-tv-do="show" ${cast && !t.on ? 'disabled' : ''}>Show dashboard</button>
+                ${more}
+              </div></div></li>`;
+          })
+          .join('');
+      }
+
+      $('tvs').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-tv-do]');
+        if (!b) return;
+        const id = b.closest('li').dataset.tv;
+        const what = b.dataset.tvDo;
+        b.disabled = true;
+        $('tvInfo').textContent = what === 'show' ? 'Opening… If the TV asks, press OK on the remote.' : what === 'toast' ? 'Sending… If the TV asks, press OK on the remote (once, for the pop-ups).' : TV_HELP;
+        try {
+          await api('POST', `/api/tv/${encodeURIComponent(id)}/${what}`);
+          toast({ show: 'On the TV', close: 'Closed', off: 'TV turned off', toast: 'Pop-up sent' }[what]);
+          $('tvInfo').textContent = TV_HELP;
+        } catch (err) {
+          $('tvInfo').innerHTML = `<span class="err">${esc(err.message)}</span>`;
+        }
+        b.disabled = false;
+        setTimeout(loadTvs, 1500);
+      });
+
+      $('tvSearch').onclick = async () => {
+        $('tvSearch').disabled = true;
+        $('tvSearch').textContent = 'Searching…';
+        await api('POST', '/api/refresh/tv').catch((e) => toast(e.message));
+        $('tvSearch').textContent = 'Search for TVs';
+        loadTvs();
+      };
+
+      // --- To do -------------------------------------------------------------
+
+      async function loadTodo() {
+        const entry = await (await fetch('/api/data/inbox')).json().catch(() => null);
+        const items = entry?.data?.items ?? [];
+        $('todo').innerHTML = items.length
+          ? items
+              .map(
+                (it) => `<li><div class="grow"><div class="title">${esc(it.title)}</div>
+                  <div class="sub">${esc(it.detail)} · ${esc(it.from)}</div></div>
+                  <button data-done="${esc(it.id)}">Done</button></li>`,
+              )
+              .join('')
+          : '<li class="muted">Nothing needs attention.</li>';
+      }
+
+      $('todo').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-done]');
+        if (!b) return;
+        b.disabled = true;
+        try {
+          await api('POST', `/api/inbox/${b.dataset.done}/done`);
+          b.closest('li').remove();
+          toast('Ticked off');
+        } catch (err) {
+          toast(err.message);
+          b.disabled = false;
+        }
+      });
+
+      $('restore').onclick = async () => {
+        try {
+          await api('POST', '/api/inbox/restore');
+          toast('Restored');
+          setTimeout(loadTodo, 1500);
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+
+      // --- Family ------------------------------------------------------------
+
+      const KR_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday']];
+      async function loadKidsroom() {
+        let t;
+        try {
+          t = await api('GET', '/api/kidsroom/timetable');
+        } catch (e) {
+          $('kidsroom').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+          return;
+        }
+        const box = (id, label, lines) =>
+          `<label class="krday"><span>${label}</span><textarea rows="3" data-kr="${id}" placeholder="${id === 'every' ? 'e.g. Water bottle' : 'e.g. PE kit'}">${esc(lines.join('\n'))}</textarea></label>`;
+        $('kidsroom').innerHTML = KR_DAYS.map(([id, label]) => box(id, label, t.days[id] || [])).join('') + box('every', 'Every school day', t.every_day || []);
+      }
+      $('kidsroomSave').addEventListener('click', async (e) => {
+        const lines = (id) => document.querySelector(`[data-kr="${id}"]`).value.split('\n');
+        e.target.disabled = true;
+        try {
+          await api('PUT', '/api/kidsroom/timetable', { days: Object.fromEntries(KR_DAYS.map(([id]) => [id, lines(id)])), every_day: lines('every') });
+          toast('Timetable saved');
+          loadKidsroom();
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          e.target.disabled = false;
+        }
+      });
+
+      async function loadFamily() {
+        const entry = await (await fetch('/api/data/family')).json().catch(() => null);
+        const members = entry?.data?.members;
+        if (!members) {
+          $('family').innerHTML =
+            '<p class="muted">Add <code>family:</code> with its members under providers in config.yaml.</p>';
+          return;
+        }
+        $('family').innerHTML = members
+          .map(
+            (m) => `<div class="person" data-id="${esc(m.id)}">
+              <div class="head">
+                <div class="face">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.name[0])}</div>
+                <div class="grow">
+                  <div class="title">${esc(m.name)}${m.role ? ` <span class="sub">· ${esc(m.role)}</span>` : ''}</div>
+                  <div class="sub">${
+                    m.events.length
+                      ? 'Calendar: ' + m.events.map((e) => esc(e.title)).join(' · ')
+                      : 'Nothing in the calendar this week'
+                  }</div>
+                </div>
+              </div>
+              <textarea rows="3" placeholder="e.g. PE kit on Wednesday">${esc(m.notes.join('\n'))}</textarea>
+              <div class="row">
+                <button class="primary" data-save>Save notes</button>
+                <label class="button">${m.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo></label>
+                ${m.photo ? '<button data-unphoto>Remove photo</button>' : ''}
+              </div>
+              <div class="row birthday">
+                <label>Birthday <input type="date" data-dob value="${esc(m.birthday?.date ?? '')}" max="${new Date().toISOString().slice(0, 10)}"></label>
+                <label><input type="checkbox" data-age ${m.birthday?.show_age === false ? '' : 'checked'}> Show age</label>
+                <button data-birthday>Save birthday</button>
+              </div>
+            </div>`,
+          )
+          .join('');
+      }
+
+      /** Square-crop and shrink a photo in the browser, so phones can send any size. */
+      async function squareJpeg(file, size = 640) {
+        const img = await createImageBitmap(file); // applies the photo's rotation
+        const s = Math.min(img.width, img.height);
+        const c = document.createElement('canvas');
+        c.width = c.height = Math.min(size, s);
+        // Faces tend to sit in the upper part of a portrait photo, so crop a little above centre.
+        c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) * 0.3, s, s, 0, 0, c.width, c.height);
+        return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.88));
+      }
+
+      $('family').addEventListener('click', async (e) => {
+        const b = e.target.closest('button');
+        const person = e.target.closest('.person');
+        if (!b || !person) return;
+        const id = person.dataset.id;
+        b.disabled = true;
+        try {
+          if (b.hasAttribute('data-save')) {
+            const notes = person.querySelector('textarea').value.split('\n');
+            await api('PUT', `/api/family/${id}/notes`, { notes });
+            toast('Saved');
+          } else if (b.hasAttribute('data-birthday')) {
+            const dob = person.querySelector('input[data-dob]').value || null;
+            const show_age = person.querySelector('input[data-age]').checked;
+            await api('PUT', `/api/family/${id}/birthday`, { dob, show_age });
+            toast(dob ? 'Birthday saved' : 'Birthday removed');
+          } else if (b.hasAttribute('data-unphoto')) {
+            if (!confirm('Remove this photo?')) return;
+            await api('DELETE', `/api/family/${id}/photo`);
+            toast('Photo removed');
+          }
+          setTimeout(loadFamily, 500);
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          b.disabled = false;
+        }
+      });
+
+      $('family').addEventListener('change', async (e) => {
+        const input = e.target.closest('input[data-photo]');
+        const file = input?.files?.[0];
+        if (!file) return;
+        const id = input.closest('.person').dataset.id;
+        try {
+          const jpeg = await squareJpeg(file).catch(() => {
+            throw new Error("Couldn't read that photo. Try a JPEG or PNG.");
+          });
+          const r = await fetch(`/api/family/${id}/photo`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'image/jpeg' },
+            body: jpeg,
+          });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `HTTP ${r.status}`);
+          toast('Photo saved');
+          setTimeout(loadFamily, 500);
+        } catch (err) {
+          toast(err.message);
+        }
+      });
+
+      // --- Photos ------------------------------------------------------------
+
+      const STATES = {
+        waiting: 'Waiting for you to choose photos in Google Photos and tap "Done"…',
+        downloading: 'Downloading your photos…',
+        expired: 'The picking session expired. Press the button to start again.',
+      };
+      let polling = null;
+
+      async function refreshPhotos() {
+        let s;
+        try {
+          s = await api('GET', '/api/photos/status');
+        } catch (e) {
+          $('conn').innerHTML = `<span class="err">${esc(e.message)}</span>`;
+          return;
+        }
+        $('conn').innerHTML = s.connected
+          ? '<span style="color:var(--good)">● Google account connected</span>'
+          : '<span class="err">● Google account not connected.</span> Run <code>.venv/bin/python -m backend.tools.google_auth</code> on the dashboard machine.';
+        $('count').textContent = `${s.count} photo${s.count === 1 ? '' : 's'} on the dashboard.`;
+        const j = s.job;
+        const active = j.state === 'waiting' || j.state === 'downloading';
+        $('add').disabled = !s.connected || active;
+        if (active) {
+          $('picker').style.display = 'flex';
+          $('link').href = j.picker_uri;
+          $('link').textContent = j.picker_uri;
+          if (!$('qr').src) $('qr').src = '/api/photos/pick/qr.svg?' + Date.now();
+        } else {
+          $('picker').style.display = 'none';
+          $('qr').removeAttribute('src');
+        }
+        let msg = STATES[j.state] ?? '';
+        if (j.state === 'done') msg = `Added ${j.added} photo${j.added === 1 ? '' : 's'}${j.skipped ? ` (skipped ${j.skipped} videos)` : ''}.`;
+        if (j.state === 'error') msg = 'Something went wrong: ' + j.error;
+        $('state').textContent = msg;
+        if (active && !polling) polling = setInterval(refreshPhotos, 3000);
+        if (!active && polling) {
+          clearInterval(polling);
+          polling = null;
+          setTimeout(loadGrid, 1500); // let the dashboard pick up the new files first
+        }
+      }
+
+      async function loadGrid() {
+        const all = await (await fetch('/api/data/photos')).json();
+        const photos = (all.data?.photos ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
+        $('grid').innerHTML = '';
+        for (const p of photos) {
+          const fig = document.createElement('figure');
+          fig.innerHTML = `<img loading="lazy" src="${esc(p.url)}" alt=""><button title="Remove">✕</button>`;
+          fig.querySelector('button').onclick = async () => {
+            if (!confirm('Remove this photo from the dashboard?')) return;
+            await api('DELETE', '/api/photos/' + encodeURIComponent(p.name)).catch((e) => toast(e.message));
+            fig.remove();
+            refreshPhotos();
+          };
+          $('grid').append(fig);
+        }
+      }
+
+      $('add').onclick = async () => {
+        $('add').disabled = true;
+        try {
+          await api('POST', '/api/photos/pick');
+        } catch (e) {
+          $('state').textContent = e.message;
+          $('add').disabled = false;
+          return;
+        }
+        refreshPhotos();
+      };
+
+      loadStatus();
+      loadTodo();
+      loadFamily();
+      loadKidsroom();
+      loadBriefing();
+      loadHeating();
+      loadTriage();
+      loadAway();
+      loadCar();
+      loadBlink();
+      loadZigbee();
+      loadEwelink();
+      loadSpotify();
+      $('spotifyApp').onsubmit = async (e) => {
+        e.preventDefault();
+        if (await loadSpotify('PUT', '/api/spotify/app', { client_id: $('spotifyClient').value })) toast('Saved');
+      };
+      $('spotifyConnect').onclick = async () => {
+        // Opened straight away (a window opened after waiting is blocked), then sent to Spotify.
+        const w = window.open('', '_blank');
+        try {
+          const { url } = await api('POST', '/api/spotify/login');
+          if (w) w.location = url;
+          else location.href = url;
+          $('spotifyFinish').hidden = false;
+          $('spotifyPasted').value = '';
+        } catch (e) {
+          if (w) w.close();
+          toast(e.message);
+        }
+      };
+      $('spotifyFinish').onsubmit = async (e) => {
+        e.preventDefault();
+        const d = await loadSpotify('POST', '/api/spotify/finish', { url: $('spotifyPasted').value });
+        if (d) {
+          toast(`Connected ${d.connected}`);
+          $('spotifyFinish').hidden = true;
+        }
+      };
+      $('spotifyDevicesNow').onclick = () => loadSpotify('POST', '/api/spotify/devices');
+      $('spotifyAccounts').onclick = (e) => {
+        const b = e.target.closest('button[data-spotify-remove]');
+        if (b && confirm('Stop following this Spotify account?')) loadSpotify('DELETE', `/api/spotify/accounts/${encodeURIComponent(b.dataset.spotifyRemove)}`);
+      };
+      $('ewelinkSignal').onclick = async () => {
+        $('ewelinkSignal').disabled = true;
+        await loadEwelink(true);
+        $('ewelinkSignal').disabled = false;
+      };
+      loadSheets();
+      loadPhones();
+      loadTailscale();
+      loadTvs();
+      refreshPhotos().then(loadGrid);
+      setInterval(loadStatus, 10000);
+    </script>
+  </body>
+</html>
