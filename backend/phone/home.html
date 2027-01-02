@@ -1174,6 +1174,226 @@
         width: 22px;
         height: 22px;
       }
+      .loft .row {
+        grid-template-columns: 28px 1fr auto;
+        align-items: center;
+        padding: 8px 10px 8px 16px;
+        font-size: 15px;
+      }
+      .loft .acts {
+        display: flex;
+        gap: 6px;
+      }
+      .loft .acts button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 19px;
+        background: rgba(255, 255, 255, 0.07);
+        font-size: 13.5px;
+        color: var(--sub);
+      }
+      .loft .acts button.put {
+        color: var(--mint);
+      }
+      .loft .acts svg.i {
+        width: 18px;
+        height: 18px;
+        color: inherit;
+      }
+      .loft.out .row > span {
+        color: var(--sub);
+      }
+      .loft-add {
+        display: flex;
+        gap: 8px;
+        padding: 8px;
+      }
+      .loft-add input {
+        flex: 1;
+        min-width: 0;
+        padding: 12px 14px;
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: rgba(0, 0, 0, 0.3);
+        color: var(--ink);
+        font: inherit;
+        font-size: 16px; /* no zooming in on iPhones */
+      }
+      .loft-add button {
+        padding: 0 18px;
+        border-radius: 18px;
+        background: var(--mint);
+        color: #10201c;
+        font-weight: 600;
+      }
+      /* The car (backend/providers/trips.py) */
+      .car-fault {
+        padding: 14px 16px;
+        color: var(--amber);
+        font-weight: 600;
+        border-color: rgba(245, 167, 66, 0.4);
+      }
+      .car-now {
+        padding: 16px;
+      }
+      .car-fuel {
+        display: grid;
+        gap: 4px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+      }
+      .car-fuel:first-child {
+        border-top: 0;
+      }
+      .car-fuel small {
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .car-fuel small b {
+        color: var(--ink, inherit);
+      }
+      .car-code {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 12px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+      }
+      .car-code:first-child {
+        border-top: 0;
+      }
+      .car-code b {
+        font-variant-numeric: tabular-nums;
+      }
+      .car-code.now b {
+        color: var(--amber);
+      }
+      .car-code.gone {
+        opacity: 0.55;
+      }
+      .car-code span {
+        overflow-wrap: anywhere;
+      }
+      .car-code small {
+        grid-column: 1 / -1;
+        color: var(--muted);
+      }
+      .car-now .big,
+      .car-tot b {
+        font-size: 30px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .car-now .big small,
+      .car-tot b small {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--sub);
+      }
+      .car-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        color: var(--sub);
+        font-size: 13.5px;
+        margin-top: 4px;
+      }
+      .car-tots {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .car-tot {
+        padding: 14px 16px;
+      }
+      .car-tot:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+      }
+      .car-tot:nth-child(odd) {
+        border-right: 1px solid var(--line);
+      }
+      .car-tot span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .car-tot em {
+        display: block;
+        font-style: normal;
+        color: var(--sub);
+        font-size: 12.5px;
+      }
+      .car-days {
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+        height: 90px;
+        padding: 14px 16px 6px;
+      }
+      .car-days div {
+        flex: 1;
+        min-height: 2px;
+        border-radius: 3px 3px 0 0;
+        background: var(--mint);
+      }
+      .car-days div.none {
+        background: var(--line);
+      }
+      .car-days-note {
+        display: flex;
+        justify-content: space-between;
+        padding: 0 16px 12px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .car-trip {
+        width: 100%;
+        text-align: left;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 10px;
+        padding: 12px 16px;
+        font-size: 14.5px;
+      }
+      .car-trip + .car-trip,
+      .car-more + .car-trip {
+        border-top: 1px solid var(--line);
+      }
+      .car-trip small {
+        grid-column: 1 / -1;
+        color: var(--sub);
+        font-size: 12.5px;
+      }
+      .car-trip b {
+        font-variant-numeric: tabular-nums;
+      }
+      .car-more {
+        padding: 0 16px 14px;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .car-more svg {
+        display: block;
+        width: 100%;
+        height: 70px;
+        margin: 6px 0 2px;
+      }
+      .car-more svg + span {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .car-more path {
+        fill: none;
+        stroke: var(--mint);
+        stroke-width: 2;
+        stroke-linejoin: round;
+      }
       .lst svg.i {
         color: var(--sub);
         width: 22px;
@@ -1803,8 +2023,11 @@
       </header>
       <div class="menu" id="menu" hidden>
         <button id="menu-log">Logbook</button>
+        <button id="menu-loft">The loft</button>
+        <button id="menu-car">The car</button>
         <a href="/dos?back=/home">DOS dashboard</a>
         <a href="/teletext?back=/home">Teletext / Ceefax</a>
+        <a href="/ssn?back=/home">Sports news</a>
         <a href="/admin">Admin page</a>
         <a href="/phone">Classic phone page</a>
         <button id="logout">Sign out</button>
@@ -1890,6 +2113,26 @@
         </div>
       </section>
 
+      <section id="tab-loft" hidden>
+        <h2>In the loft <small id="loft-n"></small></h2>
+        <div class="card lst loft" id="loft-in"><p class="muted pad">Loading…</p></div>
+        <form class="card loft-add" id="loft-add">
+          <input id="loft-name" placeholder="Add something to the loft" maxlength="40" autocomplete="off" enterkeyhint="done" />
+          <button type="submit">Add</button>
+        </form>
+        <div id="loft-out-box" hidden>
+          <h2>Run out <small>+ puts it back</small></h2>
+          <div class="card lst loft" id="loft-out"></div>
+        </div>
+        <p class="muted" style="margin: 4px">The kitchen screen shows the same list: a tap on a thing there says it's run out. The bin forgets a thing, so it's no longer offered.</p>
+      </section>
+
+      <section id="tab-car" hidden>
+        <h2 id="car-name">The car</h2>
+        <div id="car-body"><div class="card"><p class="muted pad">Loading…</p></div></div>
+        <p class="muted" style="margin: 4px">From the OBD adapter, through the car display. Fuel and mpg come from the engine's own fuel figure when the car gives one; otherwise the totals use the fall in the fuel gauge, which is only rough for one trip. Tap a trip for more.</p>
+      </section>
+
       <section id="tab-stats" hidden>
         <div class="st-range" id="st-range" role="group" aria-label="Period">
           <button data-days="7" aria-pressed="true">7 days</button><button data-days="30" aria-pressed="false">30 days</button>
@@ -1967,6 +2210,7 @@
         warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
         bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
         box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
         bin: '<path d="M4 7h16M9 7V4h6v3"/><path d="M6 7l1 14h10l1-14"/>',
         todo: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
       };
@@ -3170,7 +3414,7 @@
       function tvWhat(t) {
         if (!t.on) return 'Off';
         if (t.playing) return [t.playing.app, t.playing.title, t.playing.subtitle].filter(Boolean).join(': ') + (t.playing.state === 'PAUSED' ? ' (paused)' : '');
-        return t.dashboard ? (t.view === 'dos' ? 'Showing the DOS dashboard' : t.view === 'teletext' ? 'Showing Teletext / Ceefax' : 'Showing the dashboard') : 'On';
+        return t.dashboard ? (t.view === 'dos' ? 'Showing the DOS dashboard' : t.view === 'teletext' ? 'Showing Teletext / Ceefax' : t.view === 'ssn' ? 'Showing the sports news' : 'Showing the dashboard') : 'On';
       }
       function tvRow(t, cls) {
         const power = t.kind === 'lg' || t.can_power;
@@ -3183,17 +3427,18 @@
           if (t.view !== 'normal' && t.view) btns.push(btn('normal', 'Normal'));
           if (t.view !== 'dos') btns.push(btn('dos', 'DOS'));
           if (t.view !== 'teletext') btns.push(btn('teletext', 'Teletext'));
+          if (t.view !== 'ssn') btns.push(btn('ssn', 'Sports news'));
         }
         if (t.kind === 'lg') btns.push(`<button class="pillbtn mint" data-remote="${esc(t.id)}">Remote</button>`);
         if (power && t.on) btns.push(btn('off', 'Turn off'));
         return `<div class="${cls}"><span class="ic ${t.on ? 'on' : ''}">${icon('tv')}</span><div><b>${t.kind === 'lg' ? 'LG TV' : t.can_power ? 'TV' : 'Chromecast'}</b><span class="sub">${esc(tvWhat(t))}</span></div>
           <div class="tvbtns">${btns.join('')}</div></div>`;
       }
-      const TV_SAID = { show: 'On the TV: the dashboard', playstation: 'TV on the PlayStation', off: 'TV off', dos: 'The TV shows the DOS dashboard', teletext: 'The TV shows Teletext / Ceefax', normal: 'The TV shows the normal dashboard' };
+      const TV_SAID = { show: 'On the TV: the dashboard', playstation: 'TV on the PlayStation', off: 'TV off', dos: 'The TV shows the DOS dashboard', teletext: 'The TV shows Teletext / Ceefax', ssn: 'The TV shows the sports news', normal: 'The TV shows the normal dashboard' };
       async function tvDo(b) {
         const what = b.dataset.tvdo;
         b.closest('.tvbtns').querySelectorAll('button').forEach((x) => (x.disabled = true));
-        toast(what === 'off' ? 'Switching the TV off…' : ['dos', 'teletext', 'normal'].includes(what) ? 'Switching the dashboard…' : 'Switching the TV on… (half a minute)');
+        toast(what === 'off' ? 'Switching the TV off…' : ['dos', 'teletext', 'ssn', 'normal'].includes(what) ? 'Switching the dashboard…' : 'Switching the TV on… (half a minute)');
         try {
           await api(`/api/tv/${encodeURIComponent(b.dataset.tv)}/${what}`, { method: 'POST' });
           toast(TV_SAID[what]);
@@ -4232,9 +4477,171 @@
         if (tab === 'safety') renderSafety();
         if (tab === 'climate') { renderThermo(); renderHold(); renderSensors(); }
       }
+      // --- The loft (backend/providers/loft.py): what's up there, what's run out -----------------
+      let loft = null;
+      async function loadLoft() {
+        try {
+          loft = await api('/api/loft');
+          renderLoft();
+        } catch (e) {
+          if (!loft) $('loft-in').innerHTML = `<p class="muted pad">${esc(e.message)}</p>`;
+        }
+      }
+      function renderLoft() {
+        if (!loft) return;
+        const row = (name, acts) => `<div class="row">${icon('box')}<span>${esc(name)}</span><div class="acts">${acts}</div></div>`;
+        $('loft-n').textContent = loft.items.length ? `${loft.items.length} thing${loft.items.length === 1 ? '' : 's'}` : '';
+        $('loft-in').innerHTML = loft.items.length
+          ? loft.items.map((n) => row(n, `<button data-loft-out="${esc(n)}">Run out</button>`)).join('')
+          : '<p class="muted pad">Nothing in the loft</p>';
+        $('loft-out-box').hidden = !loft.out.length;
+        $('loft-out').classList.add('out');
+        $('loft-out').innerHTML = loft.out
+          .map((n) => row(n, `<button class="put" data-loft-in="${esc(n)}" aria-label="Put ${esc(n)} back">${icon('plus')}Back</button><button data-loft-forget="${esc(n)}" aria-label="Forget ${esc(n)}">${icon('bin')}</button>`))
+          .join('');
+      }
+      async function loftChange(name, there) {
+        try {
+          loft = await api('/api/loft', { method: there === null ? 'DELETE' : 'POST', body: JSON.stringify(there === null ? { name } : { name, in: there }) });
+          renderLoft();
+          toast(there === null ? `${name}: forgotten` : there ? `${name}: in the loft` : `${name}: run out`);
+          return true;
+        } catch (e) {
+          if (e.message !== 'Signed out') toast(e.message, true);
+          return false;
+        }
+      }
+      $('tab-loft').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.loftOut) loftChange(b.dataset.loftOut, false);
+        else if (b.dataset.loftIn) loftChange(b.dataset.loftIn, true);
+        else if (b.dataset.loftForget) loftChange(b.dataset.loftForget, null);
+      });
+      $('loft-add').onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $('loft-name').value.trim();
+        if (!name) return;
+        if (await loftChange(name, true)) $('loft-name').value = '';
+      };
+
+      // --- The car (backend/providers/trips.py): its trips from the OBD adapter --------------------
+      let car = null, carOpen = null;
+      async function loadCar() {
+        try {
+          car = await api('/api/trips');
+          renderCar();
+        } catch (e) {
+          if (!car) $('car-body').innerHTML = `<div class="card"><p class="muted pad">${esc(e.message)}</p></div>`;
+        }
+      }
+      const miles1 = (v) => (v == null ? '–' : Number(v).toFixed(v < 100 ? 1 : 0));
+      function speedLine(mph) {
+        const s = (mph || []).map((v) => v || 0);
+        if (s.length < 2) return '';
+        const top = Math.max(30, ...s), W = 300, H = 70;
+        const d = s.map((v, i) => `${i ? 'L' : 'M'}${((i / (s.length - 1)) * W).toFixed(1)},${(H - (v / top) * (H - 4)).toFixed(1)}`).join(' ');
+        return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Speed through the trip"><path d="${d}" vector-effect="non-scaling-stroke"/></svg><span>Speed, up to ${top} mph</span>`;
+      }
+      const pounds = (x) => (x < 1 ? `${Math.round(x * 100)}p` : `£${x.toFixed(2)}`);
+      function renderCar() {
+        if (!car) return;
+        const live = car.live, last = (car.recent || [])[0];
+        $('car-name').textContent = (live && live.name) || (last && last.car) || ((car.cars || [])[0] || {}).name || 'The car';
+        let h = '';
+        const codes = live && live.codes && live.codes.length ? live.codes : car.codes || [];
+        const mil = live ? live.mil : car.last_seen && car.last_seen.mil;
+        if (codes.length || mil) h += `<div class="card car-fault">${icon('warn')} ${mil ? 'Engine light on' : 'Fault code'}${codes.length ? ': ' + esc(codes.join(', ')) : ''}</div>`;
+        if (live) {
+          const t = live.trip || {};
+          const f = [
+            t.km != null && `${(t.km / 1.609344).toFixed(1)} miles so far`,
+            t.secs != null && mins(t.secs),
+            live.rpm != null && `${Math.round(live.rpm)} rpm`,
+            live.coolant != null && `${Math.round(live.coolant)}°C`,
+            live.fuel_pct != null && `fuel ${Math.round(live.fuel_pct)}%`,
+            live.volts != null && `battery ${live.volts.toFixed(1)} V`,
+          ].filter(Boolean);
+          h += `<div class="card car-now"><div class="muted">${live.sim ? 'Practice drive (the car display’s practice mode)' : live.engine ? 'Driving now' : 'Stopped, engine off'}</div>
+            <div class="big">${live.kmh == null ? '–' : Math.round(live.kmh / 1.609344)}<small> mph</small></div>
+            <div class="car-facts">${f.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`;
+        } else if (car.last_seen) {
+          const ls = car.last_seen;
+          const f = [ls.fuel_pct != null && `Fuel ${Math.round(ls.fuel_pct)}%`, ls.volts != null && `battery ${ls.volts.toFixed(1)} V`].filter(Boolean);
+          if (f.length) h += `<div class="card car-now"><div class="muted">Last seen ${esc(when(car.seen))}</div><div class="car-facts">${f.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`;
+        }
+        const tot = (label, t) => `<div class="car-tot"><span>${label}</span><b>${miles1(t.miles)}<small> mi</small></b><em>${t.trips} trip${t.trips === 1 ? '' : 's'} · ${t.hours} h${t.mpg ? ` · ${Math.round(t.mpg)} mpg` : ''}${t.cost != null ? ` · ${pounds(t.cost)}${t.p_per_mile ? ` (${Math.round(t.p_per_mile)}p a mile)` : ''}` : ''}</em></div>`;
+        h += `<div class="card car-tots">${tot('This week', car.week)}${tot('This month', car.month)}${tot('This year', car.year)}${tot('Since the start', car.all)}</div>`;
+        const days = car.days || [], most = Math.max(1, ...days.map((x) => x.miles));
+        h += `<h2>Miles a day <small>the last 30 days</small></h2><div class="card"><div class="car-days">${days
+          .map((x) => `<div class="${x.miles ? '' : 'none'}" style="height:${(x.miles / most) * 100}%" title="${esc(x.day)}: ${x.miles} mi"></div>`)
+          .join('')}</div><div class="car-days-note"><span>30 days ago</span><span>most ${miles1(most)} mi</span><span>today</span></div></div>`;
+        const fuel = car.fuel;
+        if (fuel) {
+          const g = fuel.grades || {};
+          const ours = fuel.ours;
+          let f = '';
+          for (const c of fuel.cars || []) {
+            const tip = c.cheapest;
+            const bits = [
+              c.range_mi != null && `about ${c.range_mi} miles left (${Math.round(c.fuel_pct)}% fuel)`,
+              tip && (tip.is_ours ? `${ours ? esc(ours.name) : 'ours'} is the cheapest near home` : `cheapest near home: <b>${esc(tip.name)}</b>, ${esc(tip.street)}, ${tip.p.toFixed(1)}p${tip.miles != null ? ` (${tip.miles} mi)` : ''}${tip.saving ? `, ${pounds(tip.saving)} less than ours to fill up` : ''}`),
+            ].filter(Boolean);
+            if (bits.length) f += `<div class="car-fuel"><span>${esc(c.car)}${tip ? ` <span class="muted">${esc(g[tip.grade] || tip.grade)}</span>` : ''}</span><small>${bits.join('<br>')}</small></div>`;
+          }
+          const op = ours ? Object.entries(ours.prices || {}).filter(([k]) => g[k]).map(([k, v]) => `${esc(g[k])} <b>${v.toFixed(1)}p</b>`).join(' · ') : '';
+          h += `<h2>Fuel <small>${ours ? esc(ours.name) : 'our station not found'}</small></h2><div class="card">${op ? `<div class="car-fuel"><span>${op}</span><small>a litre, ${esc(when(fuel.fetched))}; each trip is costed at its day’s price</small></div>` : ''}${f}</div>`;
+        }
+        const faults = car.faults || [];
+        if (faults.length) {
+          const state = (f) => (f.cleared ? `gone ${when(f.cleared)}` : f.now ? 'failing now' : f.kinds.includes('pending') ? 'pending (seen once, not yet confirmed)' : f.kinds.includes('permanent') ? 'permanent (the engine keeps it until it’s sure it’s fixed)' : 'stored');
+          h += `<h2>Fault codes <small>every control unit, as a garage’s tool reads them</small></h2><div class="card">${faults
+            .map((f) => `<div class="car-code${f.now ? ' now' : ''}${f.cleared ? ' gone' : ''}"><b>${esc(f.code)}</b><span>${esc(f.unit_name)}${f.unit ? ` <span class="muted">(${esc(f.unit)})</span>` : ''}</span>
+              <small>${esc(state(f))} · first seen ${esc(when(f.first))}${f.last && f.last - f.first > 600 && !f.cleared ? ` · last ${esc(when(f.last))}` : ''}</small></div>`)
+            .join('')}</div>`;
+        }
+        const trips = car.recent || [];
+        h += `<h2>Trips</h2><div class="card">${
+          trips.length
+            ? trips
+                .map((t) => {
+                  const facts = [mins(t.mins * 60), t.mpg && `${Math.round(t.mpg)} mpg`, t.cost != null && `${t.cost_rough ? 'about ' : ''}${pounds(t.cost)}`, t.max_mph != null && `top ${t.max_mph} mph`].filter(Boolean).join(' · ');
+                  let more = '';
+                  if (carOpen === t.id) {
+                    const m = [
+                      t.avg_mph != null && `${t.avg_mph} mph average while moving`,
+                      `idling ${t.idle_pct}% of the time`,
+                      (t.brakes || t.accel) && `${t.brakes} hard brake${t.brakes === 1 ? '' : 's'}, ${t.accel} hard start${t.accel === 1 ? '' : 's'}`,
+                      t.coolant_max != null && `engine up to ${Math.round(t.coolant_max)}°C`,
+                      t.rest_volts != null && `battery ${t.rest_volts.toFixed(1)} V before the start`,
+                      t.volts && t.volts[1] != null && `charging at ${t.volts[1].toFixed(1)} V`,
+                      t.cost != null && t.ppl && `fuel ${pounds(t.cost)} at ${t.ppl.toFixed(1)}p a litre${t.cost_rough ? ' (rough: from the fuel gauge)' : ''}`,
+                      t.codes && t.codes.length && `fault codes ${t.codes.join(', ')}`,
+                      ...(t.events || []).map((e) => `${e.code} (${e.unit_name}) appeared ${mins(e.at)} in${e.mph != null ? `, at ${e.mph} mph` : ''}`),
+                      t.ended === 'power off' && 'ended when the power went (the ignition)',
+                      t.rough_time && (t.placed === 'after' ? 'time rough: no clock in the car, so placed after the last time it knew' : 'time rough (no clock in the car on that trip)'),
+                    ].filter(Boolean);
+                    more = `<div class="car-more">${speedLine(t.mph)}${m.map((x) => esc(x)).join('<br>')}</div>`;
+                  }
+                  return `<button class="car-trip" data-car-trip="${esc(t.id)}"><span>${esc(when(t.start))}</span><b>${miles1(t.miles)} mi</b><small>${esc(facts)}</small></button>${more}`;
+                })
+                .join('')
+            : '<p class="muted pad">No trips yet: they appear once the car display’s been out with the OBD adapter.</p>'
+        }</div>`;
+        $('car-body').innerHTML = h;
+      }
+      $('car-body').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-car-trip]');
+        if (!b) return;
+        carOpen = carOpen === b.dataset.carTrip ? null : b.dataset.carTrip;
+        renderCar();
+      });
+
       function go(t) {
         tab = t;
-        ['home', 'today', 'safety', 'climate', 'stats', 'logbook'].forEach((x) => ($(`tab-${x}`).hidden = x !== t));
+        ['home', 'today', 'safety', 'climate', 'stats', 'logbook', 'loft', 'car'].forEach((x) => ($(`tab-${x}`).hidden = x !== t));
+        if (t === 'loft') loadLoft();
+        if (t === 'car') loadCar();
         if (t === 'today') loadToday();
         if (t === 'stats') { renderStats(); loadStats(); }
         if (t === 'logbook') { renderLogbook(); loadLogbook(); if (logView === 'story') loadStory(); }
@@ -4246,6 +4653,8 @@
       $('menu-btn').onclick = (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
       document.addEventListener('click', () => ($('menu').hidden = true));
       $('menu-log').onclick = () => go('logbook');
+      $('menu-loft').onclick = () => go('loft');
+      $('menu-car').onclick = () => go('car');
       $('logout').onclick = async () => {
         await fetch('/api/phone/logout', { method: 'POST' });
         showLogin();
@@ -4262,6 +4671,8 @@
           showApp();
           $('stale').hidden = true;
           if (tab === 'today') loadToday();
+          if (tab === 'loft') loadLoft();
+          if (tab === 'car') loadCar();
           if (tab === 'logbook' && Date.now() - logAt > 60 * 1000) loadLogbook();
           if (!dragging) render();
         } catch (e) {
@@ -4299,7 +4710,7 @@
         }
       };
 
-      if (['today', 'safety', 'climate', 'stats', 'logbook'].includes(location.hash.slice(1))) go(location.hash.slice(1)); // /home#safety
+      if (['today', 'safety', 'climate', 'stats', 'logbook', 'loft', 'car'].includes(location.hash.slice(1))) go(location.hash.slice(1)); // /home#safety
       load().then(loadPhotos);
       setInterval(() => document.visibilityState === 'visible' && load(), POLL_MS);
       setInterval(tickAlarm, 1000);

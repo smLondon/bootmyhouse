@@ -4,6 +4,9 @@ using the Bedstead teletext font (backend/phone/fonts/bedstead.woff) and sextant
     GET /teletext             the page (open on the home network, as /dos and / are)
     GET /teletext/font.woff   the Bedstead WOFF font
     GET /api/teletext         live snapshot of the dashboard's providers, logbook, and week stats
+    POST /api/teletext/key    a remote's button for every screen showing Teletext ({"key": "2"}):
+                              from a phone's /teletext?send=1, for a TV that's cast (no keys of its own)
+    GET /api/teletext/keys    those buttons as they're pressed (server-sent events; the TVs listen)
 
 Never includes secrets, tokens, raw emails, tagged faces, or admin-only data. Tailscale Funnel
 only permits /api/car (app.py), so this stays on the home network and tailnet.
@@ -11,6 +14,7 @@ only permits /api/car (app.py), so this stays on the home network and tailnet.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import datetime
@@ -18,8 +22,9 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
 
 from . import boiler, demo, logbook, stream
 from .config import DATA_DIR
@@ -170,7 +175,7 @@ def _zigbee(hub: Any) -> dict[str, Any]:
 def _news(hub: Any) -> dict[str, Any]:
     feeds = _data(hub, "news").get("feeds") or {}
     out = {}
-    for key in ("news", "sport"):
+    for key in ("news", "sport", "football", "cricket"):
         f = feeds.get(key) or {}
         out[key] = {
             "title": f.get("title") or key.title(),
@@ -179,6 +184,8 @@ def _news(hub: Any) -> dict[str, Any]:
                     "title": it.get("title") or "",
                     "summary": it.get("summary") or "",
                     "published": it.get("published"),
+                    "source": it.get("source"),  # a merged feed's (cricket): the site, and any other that had it
+                    "also": it.get("also") or [],
                 }
                 for it in (f.get("items") or [])[:8]
                 if it.get("title")
@@ -350,6 +357,39 @@ def _logbook(hub: Any) -> list[dict[str, Any]]:
         return []
 
 
+def _flights(hub: Any) -> dict[str, Any] | None:
+    """The planes nearest home for P440 (the flights provider's: worked out on the Pi from a
+    London-wide feed; in demo mode around Charing Cross instead)."""
+    if not hub or "flights" not in hub.providers:
+        return None
+    d = _data(hub, "flights")
+    keep = ("cs", "x", "y", "km", "ft", "up", "kmh", "from", "to", "model")
+    return {
+        "range_km": d.get("range_km") or 12,
+        "centre": d.get("centre") or "home",
+        "at": d.get("at"),
+        "planes": [{k: p.get(k) for k in keep} for p in (d.get("planes") or [])[:9]],
+    }
+
+
+def _ad(hub: Any) -> dict[str, Any] | None:
+    """The advert banner now and then on P100: the sports news's advert's words (sports_news.ad),
+    a line and a second line from each slide. Never in demo mode."""
+    ad = ((hub.config.raw.get("sports_news") or {}).get("ad") or {}) if hub else {}
+    if demo.on() or not ad.get("slides") or ad.get("enabled") is False:
+        return None
+    lines = []
+    for sl in ad["slides"]:
+        one = " ".join(sl.get("head") or [])
+        two = " ".join(sl.get("head2") or []) or sl.get("sub") or " ".join(sl.get("small") or [])
+        if sl.get("lead"):
+            one, two = sl["lead"], one
+        if one:
+            lines.append([one, two])
+    end = ad.get("end") or {}
+    return {"name": str(ad.get("name") or "").upper(), "handle": end.get("handle") or "", "lines": lines}
+
+
 def snapshot(hub: Any) -> dict[str, Any]:
     tz_name = (hub.config.location.get("timezone") if hub else None) or "Europe/London"
     tz = ZoneInfo(tz_name)
@@ -384,12 +424,14 @@ def snapshot(hub: Any) -> dict[str, Any]:
         "weather": _weather(hub),
         "prayer": _prayer(hub),
         "travel": _travel(hub),
+        "flights": _flights(hub),
         "news": _news(hub),
         "football": _football(hub),
         "goal": goal_mod,
         "today": _today(hub),
         "logbook": _logbook(hub),
         "stream": stream.after(0)[-24:],
+        "ad": _ad(hub),
     }
 
 
@@ -405,4 +447,51 @@ def font():
 
 @router.get("/api/teletext")
 def get_teletext(request: Request):
-    return snapshot(demo.view(request.app.state.hub))
+    snap = snapshot(demo.view(request.app.state.hub))
+    if demo.on():  # (names and places are swapped by app.py's demo_names, as in every answer)
+        snap["demo"] = True  # the page checks more often: a simulated doorbell takes over promptly
+    return snap
+
+
+# --- a remote for the TVs ----------------------------------------------------------------------
+# A Chromecast's page (the Office TV) takes no keys, so a phone's /teletext?send=1 sends its
+# remote's buttons here, and every screen showing Teletext (not the phone) presses them too.
+
+KEYS = {*"0123456789", "prev", "next", "red", "green", "yellow", "cyan", "index", "reveal", "hold"}
+_listening: set[asyncio.Queue[str]] = set()
+
+
+class Key(BaseModel):
+    key: str
+
+
+@router.post("/api/teletext/key")
+async def send_key(body: Key):
+    if body.key not in KEYS:
+        raise HTTPException(400, f"Not a Teletext button: {body.key!r}")
+    for q in list(_listening):
+        try:
+            q.put_nowait(body.key)
+        except asyncio.QueueFull:
+            pass
+    return {"ok": True, "screens": len(_listening)}  # how many screens it went to
+
+
+@router.get("/api/teletext/keys")
+async def keys(request: Request):
+    q: asyncio.Queue[str] = asyncio.Queue(maxsize=32)
+    _listening.add(q)
+
+    async def gen():
+        try:
+            yield "retry: 3000\n\n"
+            while not await request.is_disconnected():
+                try:
+                    k = await asyncio.wait_for(q.get(), timeout=15)
+                    yield f"data: {json.dumps(k)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            _listening.discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

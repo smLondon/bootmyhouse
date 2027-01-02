@@ -121,6 +121,15 @@ def _boiler() -> dict[str, Any] | None:
         return None
 
 
+def _boilercam(hub: Any) -> dict[str, Any] | None:
+    from . import boilercam
+
+    try:
+        return boilercam.summary(hub)
+    except Exception:
+        return None
+
+
 @router.post("/api/phone/login")
 async def login(body: Login, request: Request, response: Response):
     password = os.environ.get("ADMIN_PASSWORD", "")
@@ -192,6 +201,7 @@ def summary(request: Request):
         "thermostats": [z for z in _data(hub, "hive").get("zones", []) if z.get("online")],
         "assistant": {"mode": heating.get("mode"), "status": heating.get("status")} if heating else None,
         "boiler": _boiler(),
+        "boilercam": _boilercam(hub),
         "rooms": _data(hub, "zigbee").get("rooms", []),
         "appliances": _data(hub, "zigbee").get("appliances", []),
         "outside": {"temp": weather.get("temp"), "feels_like": weather.get("feels_like"), "code": weather.get("code"), "is_day": weather.get("is_day")}

@@ -27,14 +27,17 @@ presses, a finished wash, the washing on the line.
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import timedelta
 from typing import Any
 
-from ..core import boiler, logbook, system
+from ..core import boiler, boilercam, logbook, system
 from ..core.config import DATA_DIR
 from ..core.provider import Provider, register
 from ..core.storage import load_json, save_private_json
+
+log = logging.getLogger(__name__)
 
 LOW_BATTERY = 20  # %
 DAMP = 70  # % humidity: a banner (the House screen marks 65%+ in the room)
@@ -156,13 +159,18 @@ class Alerts(Provider):
         cold = self.boiler_check(now)
         if cold:
             add("boiler", "critical", "flame-off", "The heating's on but the house isn't warming", cold)
+        try:  # the boiler camera in the loft (core/boilercam.py): the pressure itself, and the camera's battery
+            for a in boilercam.alerts(self.hub):
+                add(*a)
+        except Exception as e:
+            log.warning("alerts: boiler camera: %s", e)
         for b in self.d("ring").get("doorbells") or []:
             if b.get("battery") is not None and b["battery"] < LOW_BATTERY:
                 add("doorbell-battery", "warning", "battery", f"Doorbell battery {b['battery']}%", "Charge it")
         reset = self.d("ring").get("push_reset")
         if reset:
-            add("doorbell-push", "warning", "shield", "Doorbell presses weren't coming through",
-                f"{reset['missed']} missed; reconnected to Ring at {time.strftime('%H:%M', time.localtime(reset['at']))}")
+            add("doorbell-push", "warning", "shield", "Doorbell alerts are coming through late",
+                f"Ring's live alerts aren't arriving, so they're picked up from its history every 15 minutes; reconnected at {time.strftime('%H:%M', time.localtime(reset['at']))}")
 
         for a in self.pi_checks(now):
             add(*a)

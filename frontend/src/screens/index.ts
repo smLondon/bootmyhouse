@@ -6,10 +6,12 @@
  *   3. Add it to `rotation:` in config.yaml (and enable its provider there).
  */
 import type { Component } from 'svelte';
+import AircraftScreen from './aircraft/AircraftScreen.svelte';
 import AthaanScreen from './athaan/AthaanScreen.svelte';
 import AlarmScreen from './alarm/AlarmScreen.svelte';
 import BirthdaysScreen from './birthdays/BirthdaysScreen.svelte';
 import CalendarScreen from './calendar/CalendarScreen.svelte';
+import CarScreen from './car/CarScreen.svelte';
 import DoorbellScreen from './doorbell/DoorbellScreen.svelte';
 import FamilyScreen from './family/FamilyScreen.svelte';
 import FootballScreen from './football/FootballScreen.svelte';
@@ -18,6 +20,7 @@ import HomeScreen from './home/HomeScreen.svelte';
 import HouseScreen from './house/HouseScreen.svelte';
 import MusicScreen from './music/MusicScreen.svelte';
 import InboxScreen from './inbox/InboxScreen.svelte';
+import LoftScreen from './loft/LoftScreen.svelte';
 import NewsScreen from './news/NewsScreen.svelte';
 import PhotosScreen from './photos/PhotosScreen.svelte';
 import PrayerScreen from './prayer/PrayerScreen.svelte';
@@ -43,10 +46,18 @@ export interface ScreenDef {
   provider?: string | string[];
   /** Return false to skip the screen in rotation (e.g. no photos yet). */
   hasContent?: (data: any) => boolean;
+  /** Used by touch (the kitchen tablet): a tap on it keeps it up for another minute. */
+  interactive?: boolean;
 }
 
 export const screens: Record<string, ScreenDef> = {
   calendar: { title: 'Calendar', component: CalendarScreen, provider: 'calendar' },
+  aircraft: {
+    title: 'Aircraft overhead',
+    component: AircraftScreen,
+    provider: 'flights',
+    hasContent: (d) => (d.planes ?? []).some((p: { km: number }) => p.km <= 10), // skipped when the sky's empty
+  },
   prayer: { title: 'Prayer times', component: PrayerScreen, provider: 'prayer' },
   weather: { title: 'Weather', component: WeatherScreen, provider: 'weather' },
   news: { title: 'News', component: NewsScreen, provider: 'news' },
@@ -105,6 +116,14 @@ export const screens: Record<string, ScreenDef> = {
     provider: 'shopping',
     hasContent: (d) => d.lists.some((l: { count: number }) => l.count > 0), // skipped while the list is empty
   },
+  car: {
+    title: 'The car',
+    component: CarScreen,
+    provider: 'trips',
+    // Once there's been a trip (or it's being driven now)
+    hasContent: (d) => !!d && (d.recent?.length > 0 || !!d.live),
+  },
+  loft: { title: 'Loft', component: LoftScreen, provider: 'loft', interactive: true },
   // Not in the rotation: shown as an interrupt when someone rings the doorbell.
   doorbell: { title: 'Doorbell', component: DoorbellScreen, provider: 'ring' },
   // Not in the rotation either: shown as an interrupt when Arsenal score (backend/providers/goals.py).

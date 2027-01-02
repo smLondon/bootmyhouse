@@ -242,6 +242,12 @@
         S: ['.####', '#....', '.###.', '....#', '####.'], T: ['#####', '..#..', '..#..', '..#..', '..#..'],
         U: ['#...#', '#...#', '#...#', '#...#', '.###.'], W: ['#...#', '#...#', '#.#.#', '##.##', '#...#'],
         Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'], '!': ['..#..', '..#..', '..#..', '.....', '..#..'],
+        P: ['####.', '#...#', '####.', '#....', '#....'],
+        0: ['.###.', '#..##', '#.#.#', '##..#', '.###.'], 1: ['..#..', '.##..', '..#..', '..#..', '.###.'],
+        2: ['.###.', '#...#', '..##.', '.#...', '#####'], 3: ['####.', '....#', '.###.', '....#', '####.'],
+        4: ['#..#.', '#..#.', '#####', '...#.', '...#.'], 5: ['#####', '#....', '####.', '....#', '####.'],
+        6: ['.###.', '#....', '####.', '#...#', '.###.'], 7: ['#####', '....#', '...#.', '..#..', '..#..'],
+        8: ['.###.', '#...#', '.###.', '#...#', '.###.'], 9: ['.###.', '#...#', '.####', '....#', '.###.'],
         ' ': ['...', '...', '...', '...', '...']
       };
       function big(word) {
@@ -276,7 +282,12 @@
       };
       function artFor(l) {
         const k = l.kind, t = l.text || '';
-        if (k === 'DATE') { const m = t.match(/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/); return m ? { art: big(m[0].toUpperCase()) } : null; }
+        if (k === 'DATE') {
+          // New Year's Day: the year, big, and the greeting (in place of the day's name)
+          const ny = t.match(/\b01 January (\d{4})\b/);
+          if (ny) return { art: big(ny[1]) + '\n\n *  .  *   HAPPY NEW YEAR!   *  .  *' };
+          const m = t.match(/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/); return m ? { art: big(m[0].toUpperCase()) } : null;
+        }
         if (k === 'GOAL' && /Arsenal/.test(t)) return { art: beside(big('GOAL!'), PIC.ball) };
         if (k === 'CRICKET' && /^Wicket!/.test(t)) return { art: PIC.stumps };
         if (k === 'DOOR' && /doorbell rang/i.test(t)) return { art: PIC.bell };
@@ -521,6 +532,23 @@
         const n = new Date();
         if (n.getHours() === 4 && n.getMinutes() === 0) location.reload();
       }, 60000);
+      // A Premier League or Champions League match on: the office TV (a Chromecast) and the dining
+      // room's LG switch to the sports news, which comes back here after (core/ssn_goals.py; as the
+      // main dashboard does, once per spell of matches, so one sent back by hand stays back)
+      (function () {
+        if (!/Silk|\bKF[A-Z]{2,}|Web0S|webOS|CrKey/.test(navigator.userAgent) || /[?&]no_ssn/.test(location.search)) return;
+        function look() {
+          fetch('/api/ssn/match', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
+            var done = null;
+            try { done = localStorage.getItem('ssn-match-done'); } catch (e) { /* none */ }
+            if (!m.live || String(m.since) === done) return;
+            try { localStorage.setItem('ssn-match-done', String(m.since)); } catch (e) { /* none */ }
+            location.assign('/ssn?match=1&back=' + location.pathname);
+          }).catch(function () {});
+        }
+        setTimeout(look, 20000);
+        setInterval(look, 60000);
+      })();
     </script>
   </body>
 </html>

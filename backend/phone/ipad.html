@@ -41,7 +41,7 @@
       .person.out .name { color: #8b95a7; }
       #sound { width: 52px; padding: 0; margin-right: 10px; font-size: 22px; background: #151b26; color: #8b95a7; }
       #sound.on { color: #9fd0ff; }
-      #dos, #teletext { display: block; width: 52px; margin-right: 10px; line-height: 44px; text-align: center; font-family: Menlo, Courier, monospace; font-size: 14px; color: #5b6577; text-decoration: none; border-radius: 10px; background: #151b26; }
+      #dos, #teletext, #ssn { display: block; width: 52px; margin-right: 10px; line-height: 44px; text-align: center; font-family: Menlo, Courier, monospace; font-size: 14px; color: #5b6577; text-decoration: none; border-radius: 10px; background: #151b26; }
       #sound.wait { color: #ffc94d; -webkit-animation: blink 2s infinite; animation: blink 2s infinite; }
       #alarm-pill { white-space: nowrap; padding: 10px 16px; border-radius: 22px; font-weight: 600; font-size: 16px; background: #1d3a2a; color: #7ee2a0; }
       #alarm-pill.armed { background: #4a1d1d; color: #ff8a80; }
@@ -235,6 +235,7 @@
         <div class="hcell opt" id="prayer-next"></div>
         <div class="hcell" id="people"></div>
         <button id="sound" class="on"></button>
+        <a id="ssn" href="/ssn?back=/ipad">SSN</a>
         <a id="teletext" href="/teletext?back=/ipad">P100</a>
         <a id="dos" href="/dos?back=/ipad">C:\&gt;</a>
         <div id="alarm-pill">...</div>

@@ -85,6 +85,24 @@ def check(value: Any, schema: dict[str, Any], path: str = "reply") -> None:
             check(x, schema["items"], f"{path}[{i}]")
 
 
+def example(schema: Any) -> Any:
+    """A made-up reply in the schema's shape (standard JSON Schema), to show the model."""
+    t = schema.get("type") if isinstance(schema, dict) else None
+    t = t[0] if isinstance(t, list) else t
+    if "enum" in (schema or {}):
+        return schema["enum"][0]
+    if t == "object":
+        return {k: example(v) for k, v in (schema.get("properties") or {}).items()}
+    if t == "array":
+        return [example(schema.get("items") or {})]
+    return {"string": "...", "integer": 0, "number": 0, "boolean": False}.get(t)
+
+
+def _is_schema(reply: Any) -> bool:
+    """The model sent the schema back instead of filling it in (1 Jan 2027: qwen3 4B, now and then)."""
+    return isinstance(reply, dict) and "properties" in reply and reply.get("type") == "object"
+
+
 async def generate_json(
     http: httpx.AsyncClient,
     cfg: dict[str, Any],
@@ -92,6 +110,7 @@ async def generate_json(
     content: str,
     schema: dict[str, Any],
     max_output_tokens: int = 1500,
+    _again: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Returns (reply, usage), like gemini.generate_json.
 
@@ -102,6 +121,12 @@ async def generate_json(
     format, the schema is spelled out in it, and "format": "json" only makes
     the reply JSON; check() then makes sure of its shape."""
     shape = json_schema(schema)
+    asked = system
+    if _again:
+        system += (
+            "\n\nDon't send the schema back: fill it in. A reply looks like this (made-up values):\n"
+            + json.dumps(example(shape), ensure_ascii=False)
+        )
     system += (
         "\n\nReply with JSON only, in exactly this shape (a JSON Schema), with the fields in this order:\n"
         + json.dumps(shape, ensure_ascii=False)
@@ -138,6 +163,9 @@ async def generate_json(
         reply = json.loads(text)
     except ValueError as e:
         raise RuntimeError(f"Ollama's reply wasn't valid JSON: {e}") from e
+    if _is_schema(reply) and not _again:
+        log.info("ollama: the reply was the schema itself; asking again with an example")
+        return await generate_json(http, cfg, asked, content, schema, max_output_tokens, _again=True)
     check(reply, shape)
     secs = (data.get("total_duration") or 0) / 1e9
     log.info("ollama: %s in %.0f s (%s in / %s out tokens)", body["model"], secs, usage["input_tokens"], usage["output_tokens"])

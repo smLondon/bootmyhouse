@@ -251,12 +251,27 @@ class Stream(Provider):
     def light(self, now: datetime, first: bool) -> None:
         """Getting light and getting dark, from the rain sensor's light reading: under DARK_LUX for
         LIGHT_HOLD seconds is dark, over LIGHT_LUX that long is light (the gap between them, and
-        the wait, so a passing cloud or a car's lights don't count)."""
+        the wait, so a passing cloud or a car's lights don't count). Only around sunrise and sunset:
+        see below."""
         lux = (self.d("rain").get("light") or {}).get("lux")
         if not isinstance(lux, (int, float)):
             return
         was = self.state.get("light_now")
         seems = "dark" if lux <= DARK_LUX else "light" if lux >= LIGHT_LUX else was
+        # The sensor's on the ledge outside the Office window: a light on in the Office or the
+        # Bathroom reaches it. So light only counts from an hour before sunrise until sunset, and
+        # dark only from an hour before sunset until sunrise (from the weather's times for today).
+        t = self.d("weather").get("today") or {}
+        try:
+            rise = datetime.fromisoformat(t["sunrise"]).replace(tzinfo=now.tzinfo)
+            sets = datetime.fromisoformat(t["sunset"]).replace(tzinfo=now.tzinfo)
+        except (KeyError, TypeError, ValueError):
+            rise = sets = None
+        if rise and sets:
+            if seems == "light" and not (rise - timedelta(hours=1) <= now < sets):
+                seems = was
+            elif seems == "dark" and sets - timedelta(hours=1) > now >= rise:
+                seems = was
         if seems is None:
             return
         if was is None or first:

@@ -18,6 +18,10 @@
 //  Holding the top strip for 2 seconds shows how it's connected (the network, the signal, the
 //  Pi's answers, the mobile data it's used); a tap closes it.
 //
+//  With the OBD adapter in the car (src/obd.cpp), while the engine runs it's the car's gauges
+//  instead, as a 1980s digital dashboard, with the house's newest line along the bottom; a tap
+//  shows the house's stream for 30 s. Each trip goes to the Pi with the usual ask.
+//
 //  The parts of this file:
 //    1. Settings and colours        4. Drawing
 //    2. Wi-Fi and the clock         5. Touch
@@ -28,6 +32,7 @@
 #include <ArduinoJson.h>
 #include <ArduinoOTA.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <SPI.h>
 #include <TFT_eSPI.h>
 #include <WebServer.h>
@@ -40,6 +45,8 @@
 #include "ca_certs.h"
 #include "ibm_vga_16.h"  // the IBM PC's DOS font (VGA 8x16)
 #include "ibm_xga_20.h"  // its bigger brother (XGA 12x20), for messages and the alarm
+#include "obd.h"         // the car itself, through its OBD port (src/obd.cpp)
+#include "gps.h"         // the GPS on the CN1 socket (src/gps.cpp): the route of each trip
 #include "secrets.h"
 
 // ---- 1. Settings and colours ---------------------------------------------------------------
@@ -79,24 +86,86 @@ const int TOUCH_X_MIN = 200, TOUCH_X_MAX = 3700, TOUCH_Y_MIN = 240, TOUCH_Y_MAX 
 constexpr uint16_t colour(uint32_t rgb) {
   return ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb & 0xFF) >> 3);
 }
-// Green on black, like the film The Matrix. The pictures are 8-bit (3 bits red, 3 green, 2 blue),
-// so these are shades it has exactly (an in-between one comes out a different colour).
-// Red is kept for the door and the alarm, so they still stand out.
+// Green on black, like the film The Matrix. Red is kept for the door and the alarm, so they still
+// stand out. The pictures have 16 colours each (memory: Bluetooth, Wi-Fi and HTTPS need the rest),
+// so every colour drawn in one is in its palette below (another comes out as the nearest there).
 const uint16_t BG = colour(0x000000), BAR_BG = colour(0x002400);
 const uint16_t INK = colour(0x24FF55), MUTED = colour(0x00B600), FAINT = colour(0x004900);
 const uint16_t GOOD = colour(0x00FF00), WARN = colour(0xFFB600), BAD = colour(0xFF2400);
+const uint16_t DOT_PEOPLE = colour(0x92FF55), DOT_HOUSE = colour(0x00DB00), DOT_OTHER = colour(0x009200), ALERT = colour(0xFF6D55);
+const uint16_t ARMED_OFF = colour(0x00DBAA);  // the top strip's "Disarmed"/"Home" pill
+// The car's gauges (an 80s digital dash: amber, with unlit segments showing faintly)
+const uint16_t AMBER = colour(0xFFB600), AMBER_DIM = colour(0x492400), LABEL = colour(0xB66D00);
+const uint16_t DIGIT_OFF = colour(0x2E1700);  // the speed's unlit segments: fainter than the bars', so the lit ones stand out
+const uint16_t GREEN_DIM = colour(0x004900), RED_DIM = colour(0x490000), COLD = colour(0x24B6FF);
+
+// A picture with a palette of 16: drawn with the usual colours, kept as 4 bits a pixel (a quarter of
+// the full colour picture's memory). Each colour is turned into its place in the palette as it's drawn.
+class PaletteSprite : public TFT_eSprite {
+ public:
+  PaletteSprite(TFT_eSPI *tft, const uint16_t *pal, uint8_t n) : TFT_eSprite(tft), pal(pal), n(n) {}
+  bool make(int w, int h) {
+    setColorDepth(4);
+    if (!createSprite(w, h)) return false;
+    uint16_t full[16] = {0};
+    for (int i = 0; i < n && i < 16; i++) full[i] = pal[i];
+    createPalette(full, 16);
+    return true;
+  }
+  uint8_t index(uint32_t c) const {  // its place in the palette (a number under 16 is one already: 0 is black)
+    if (c < 16) return c;
+    for (uint8_t i = 0; i < n; i++)
+      if (pal[i] == c) return i;
+    int best = 0;
+    long bestD = 1L << 30;
+    for (uint8_t i = 0; i < n; i++) {  // not in it: the nearest
+      long dr = ((c >> 11) & 31) - ((pal[i] >> 11) & 31), dg = ((c >> 5) & 63) / 2 - ((pal[i] >> 5) & 63) / 2, db = (c & 31) - (pal[i] & 31);
+      long d = dr * dr + dg * dg + db * db;
+      if (d < bestD) bestD = d, best = i;
+    }
+    return best;
+  }
+  void drawPixel(int32_t x, int32_t y, uint32_t c) override { TFT_eSprite::drawPixel(x, y, index(c)); }
+  void drawChar(int32_t x, int32_t y, uint16_t ch, uint32_t c, uint32_t bg, uint8_t size) override {
+    TFT_eSprite::drawChar(x, y, ch, index(c), index(bg), size);
+  }
+  int16_t drawChar(uint16_t ch, int32_t x, int32_t y, uint8_t font) override {
+    uint32_t fg = textcolor, bg = textbgcolor;  // set through setTextColor, with the usual colours
+    textcolor = index(fg), textbgcolor = index(bg);
+    int16_t w = TFT_eSprite::drawChar(ch, x, y, font);
+    textcolor = fg, textbgcolor = bg;
+    return w;
+  }
+  int16_t drawChar(uint16_t ch, int32_t x, int32_t y) override { return drawChar(ch, x, y, textfont); }
+  void drawLine(int32_t xs, int32_t ys, int32_t xe, int32_t ye, uint32_t c) override { TFT_eSprite::drawLine(xs, ys, xe, ye, index(c)); }
+  void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t c) override { TFT_eSprite::drawFastVLine(x, y, h, index(c)); }
+  void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t c) override { TFT_eSprite::drawFastHLine(x, y, w, index(c)); }
+  void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c) override { TFT_eSprite::fillRect(x, y, w, h, index(c)); }
+  // Not the library's own: with a viewport taller than the picture (drawing a half, drawBody()) its
+  // quick fill sizes by the viewport and runs past the picture's memory. This one's clipped.
+  void fillSprite(uint32_t c) { TFT_eSprite::fillRect(0, 0, width(), height(), index(c)); }
+
+ private:
+  const uint16_t *pal;
+  uint8_t n;
+};
+
+// Black first: 0 is black either way.
+const uint16_t CANVAS_PALETTE[16] = {BG, INK, MUTED, FAINT, GOOD, AMBER, BAD, DOT_PEOPLE,
+                                     DOT_HOUSE, DOT_OTHER, AMBER_DIM, LABEL, DIGIT_OFF, RED_DIM, COLD, ALERT};
+const uint16_t BAR_PALETTE[] = {BG, BAR_BG, INK, MUTED, GOOD, WARN, BAD, ARMED_OFF};
 
 // The dot beside each line: green, in a few shades by kind; red for the door and the alarm.
 uint16_t catColour(const char *c) {
   if (!strcmp(c, "security")) return BAD;
-  if (!strcmp(c, "people")) return colour(0x92FF55);
-  if (!strcmp(c, "lights") || !strcmp(c, "heating")) return colour(0x00DB00);
-  return colour(0x009200);
+  if (!strcmp(c, "people")) return DOT_PEOPLE;
+  if (!strcmp(c, "lights") || !strcmp(c, "heating")) return DOT_HOUSE;
+  return DOT_OTHER;
 }
 
 TFT_eSPI tft;
-TFT_eSprite canvas(&tft);  // everything under the top strip is drawn here, then shown in one go
-TFT_eSprite bar(&tft);     // the top strip, the same way
+PaletteSprite canvas(&tft, CANVAS_PALETTE, 16);  // everything under the top strip is drawn here, then shown in one go
+PaletteSprite bar(&tft, BAR_PALETTE, sizeof BAR_PALETTE / sizeof BAR_PALETTE[0]);  // the top strip, the same way
 WebServer web(80);         // a screenshot, at home: http://carscreen.local/screen.bmp?key=OTA_PASSWORD
 SPIClass touchSpi(VSPI);
 XPT2046_Touchscreen touch(XPT_CS, XPT_IRQ);
@@ -174,7 +243,15 @@ Known known[] = {{"home", HOME_WIFI_SSID, HOME_WIFI_PASSWORD, 0, 0, "", false},
 volatile bool trying = false, gotIp = false;
 volatile uint8_t lastReason = 0, refusals = 0;
 
+volatile int droppedReason = -1, droppedNet = -1;  // the network let go of us (noted in loop(): see addDrop)
+extern int joined;
+
 void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
+  if (!trying && event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && joined >= 0 && droppedReason < 0 &&
+      info.wifi_sta_disconnected.reason != WIFI_REASON_ASSOC_LEAVE) {  // ASSOC_LEAVE: our own goodbye
+    droppedNet = joined;
+    droppedReason = info.wifi_sta_disconnected.reason;
+  }
   if (!trying) return;
   if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) gotIp = true;
   if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && info.wifi_sta_disconnected.reason != WIFI_REASON_ASSOC_LEAVE) {
@@ -223,6 +300,67 @@ void noteWifi(const String &what, int i) {
   if (getLocalTime(&now, 5)) strftime(hhmm, sizeof hhmm, "%H:%M", &now);
   snprintf(known[i].why, sizeof known[i].why, "%s %s", what.c_str(), hhmm);
   Serial.printf("Wi-Fi: %s %s\n", known[i].label, known[i].why);
+}
+
+// ---- The Wi-Fi drop record (1 Jan 2027) -----------------------------------------------------------
+// The last few times the connection went: the network let go of us (with the driver's reason: 200
+// is its beacon lost, the signal gone), the Pi didn't answer for 45 s while on it, an ask failed with
+// the Wi-Fi still up (the phone's mobile data, most likely), and each start (with why: a restart, a
+// crash, a power dip). Kept in flash, so a restart doesn't lose them, and sent to the Pi with the
+// next ask (data/car_wifi.jsonl there), which says how many it took; those are then forgotten.
+enum DropKind : uint8_t { D_DROP = 1, D_NO_PI, D_ASK_FAILED, D_START };
+struct Drop {
+  uint32_t t;   // when (0: the clock wasn't set yet)
+  uint32_t up;  // seconds since starting
+  int16_t r;    // the reason: Wi-Fi driver's, HTTP's (negative: no connection...), or esp_reset_reason()
+  int8_t rssi;  // the signal just before (dBm; 0: unknown)
+  uint8_t kind, net;
+};
+const int DROPS_MAX = 12;
+Drop drops[DROPS_MAX];
+int dropCount = 0, dropsSent = 0;
+int8_t lastRssi = 0;
+Preferences dropPrefs;
+
+void saveDrops() { dropPrefs.putBytes("d", drops, dropCount * sizeof(Drop)); }
+
+void loadDrops() {
+  dropPrefs.begin("wifilog", false);
+  size_t n = dropPrefs.getBytesLength("d");
+  dropCount = min((int)(n / sizeof(Drop)), DROPS_MAX);
+  if (dropCount) dropPrefs.getBytes("d", drops, dropCount * sizeof(Drop));
+}
+
+void addDrop(uint8_t kind, int r, int net) {
+  if (dropCount == DROPS_MAX) {  // full: the oldest goes
+    memmove(drops, drops + 1, (DROPS_MAX - 1) * sizeof(Drop));
+    dropCount--;
+    dropsSent = max(0, dropsSent - 1);
+  }
+  time_t now = time(nullptr);
+  drops[dropCount++] = {now > 1700000000 ? (uint32_t)now : 0, millis() / 1000, (int16_t)r, lastRssi, kind, (uint8_t)(net < 0 ? 255 : net)};
+  saveDrops();
+  Serial.printf("Wi-Fi record: kind %d, reason %d, network %d, %d dBm\n", kind, r, net, lastRssi);
+}
+
+// The Pi took the first n: they're forgotten
+void dropsTaken(int n) {
+  n = min(n, dropCount);
+  if (n <= 0) return;
+  memmove(drops, drops + n, (dropCount - n) * sizeof(Drop));
+  dropCount -= n;
+  saveDrops();
+}
+
+String dropsJson() {
+  const char *kinds[] = {"", "dropped", "no Pi", "ask failed", "start"};
+  String s = "[";
+  for (int i = 0; i < dropCount; i++) {
+    const char *net = drops[i].net < KNOWN ? known[drops[i].net].label : "";
+    s += String(i ? "," : "") + "{\"t\":" + drops[i].t + ",\"up\":" + drops[i].up + ",\"k\":\"" + kinds[drops[i].kind] +
+         "\",\"net\":\"" + net + "\",\"r\":" + drops[i].r + ",\"rssi\":" + drops[i].rssi + "}";
+  }
+  return s + "]";
 }
 
 // Scans, noting each known network's signal and where to find it. False if the scan failed.
@@ -283,6 +421,7 @@ void keepWifi() {
     if (joined >= 0 && millis() - joinedAt > NO_PI_MS && (answeredAt < joinedAt || millis() - answeredAt > NO_PI_MS)) {
       known[joined].skipUntil = millis() + SKIP_MS;
       noteWifi("no Pi", joined);
+      addDrop(D_NO_PI, 0, joined);
       WiFi.disconnect();
       joined = -1;
       return;
@@ -359,9 +498,51 @@ void noteNew(const Line &oldTop, bool hadOld) {
   scrollRows = 0;
 }
 
+// With the usual ask, while it can see the car: how things are now, and the oldest finished trip
+// (the Pi answers "got" with its id once it's kept it; providers/trips.py). Asked as a POST then.
+String tripPath, tripId;
+// What the Pi says about the car (providers/trips.py for_display): its fuel (older cars don't say),
+// km per 1% of fuel (for the range), and when fuel's low, the cheapest forecourt near home.
+float kmPerPct = NAN;
+char fillTip[48] = "";
+
+void carExtras(JsonDocument &doc) {
+  if (doc["fuel"].is<const char *>()) obdSetFuel(doc["fuel"] == "petrol");
+  kmPerPct = doc["km_pct"].is<float>() ? doc["km_pct"].as<float>() : NAN;
+  strlcpy(fillTip, doc["fill"] | "", sizeof fillTip);
+}
+
+String carBody() {
+  bool live = obd.linked && obd.carAwake;
+  String trip, path, id;
+  bool haveTrip = tripNext(path, trip, id);
+  dropsSent = dropCount;
+  if (!live && !haveTrip && !dropsSent) return "";
+  tripPath = haveTrip ? path : "";
+  tripId = haveTrip ? id : "";
+  // Added piece by piece into one string, sized first: a trip with its route is ~10 KB, and
+  // memory's short while HTTPS and Bluetooth are both going
+  String liveJson = live ? obdLiveJson() : String(), wifi = dropsSent ? dropsJson() : String();
+  String body;
+  body.reserve(trip.length() + liveJson.length() + wifi.length() + 40);
+  body = "{";
+  if (live) body += "\"live\":", body += liveJson;
+  if (haveTrip) body += live ? ",\"trip\":" : "\"trip\":", body += trip;
+  trip = String();
+  if (dropsSent) body += live || haveTrip ? ",\"wifi\":" : "\"wifi\":", body += wifi;
+  body += "}";
+  return body;
+}
+
+volatile bool netBusy = false, updating = false;  // for the Bluetooth search (src/obd.cpp): the radio's shared
+unsigned long awayTestUntil = 0;  // /obd?away=N: ask the Pi the car's way (HTTPS through the Funnel) for N seconds, as a test
+
 void askPi() {
-  bool home = atHome();
+  bool home = atHome() && (long)(millis() - awayTestUntil) >= 0;
   String url = String(home ? HOME_URL : AWAY_URL) + "?v=" + version;
+  String body = carBody();
+  netBusy = true;  // no Bluetooth search till it's done
+  struct Done { ~Done() { netBusy = false; } } done;
   if (home)
     http.begin(plainClient, url);
   else
@@ -371,13 +552,24 @@ void askPi() {
   http.setConnectTimeout(8000);
   http.addHeader("Authorization", String("Bearer ") + CAR_TOKEN);
   bool fresh = !(home ? (WiFiClient &)plainClient : (WiFiClient &)secureClient).connected();
-  int code = http.GET();
+  int code;
+  if (body.length()) {
+    http.addHeader("Content-Type", "application/json");
+    code = http.POST(body);
+    dataBytes += body.length();
+  } else {
+    code = http.GET();
+  }
   State was = state;
   asks++;
   lastCode = code;
   // About what it costs: the request and the answer's headers, the answer, and a new connection's handshake
   // (TLS with the certificates: about 5 KB; a plain one at home: a few packets).
   dataBytes += 600 + max(http.getSize(), 0) + (fresh ? (home ? 200 : 5000) : 0);
+  static bool askedOk = true;  // only the first failure after a success goes in the record
+  if (WiFi.status() == WL_CONNECTED) lastRssi = WiFi.RSSI();
+  if (code == 200 || code == 404) askedOk = true;
+  else if (askedOk) askedOk = false, addDrop(D_ASK_FAILED, code, joined);
   if (code == 200) {
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, http.getStream());
@@ -385,7 +577,19 @@ void askPi() {
       Serial.printf("Couldn't read the answer: %s\n", err.c_str());
       state = S_NO_ANSWER;
       fails++;
+    } else if (doc["off"]) {  // switched off, but at home it still takes the car's trips
+      dropsTaken(min((int)(doc["wifi_got"] | 0), dropsSent));
+      carExtras(doc);
+      if (tripPath.length() && tripId == (doc["got"] | "")) tripDone(tripPath);
+      state = S_OFF;
+      gotLines = false;
+      lineCount = 0;
+      version[0] = 0;
+      answeredAt = millis();
     } else {
+      carExtras(doc);
+      if (tripPath.length() && tripId == (doc["got"] | "")) tripDone(tripPath);
+      dropsTaken(min((int)(doc["wifi_got"] | 0), dropsSent));
       state = S_OK;
       answeredAt = millis();
       if (!doc["same"]) {
@@ -662,6 +866,194 @@ void drawAlarm() {
   text(canvas, "Disarm on the phone page", SCREEN_W / 2, 170, SMALL);
 }
 
+
+// ---- The car's gauges (while it's being driven) ------------------------------------------------
+// A 1980s digital dashboard: a bar-graph rev counter across the top, the speed in big segment
+// digits, the temperature, fuel, boost and battery beside it, the trip under it, and the house's
+// newest line along the bottom. Unlit segments show faintly, as on the real thing. A tap shows
+// the house's stream instead, for 30 seconds.
+ObdNow shown;  // the car's values for this frame (drawBody()): both halves show the same moment
+unsigned long houseUntil = 0;  // a tap on the gauges: the house's stream until then
+
+bool driving() { return obd.linked && (obd.engine || trip.active); }
+bool gaugesShown() { return driving() && !infoOpen && !alarmText[0] && millis() >= houseUntil; }
+
+// A segment: a bar with pointed ends, from (x, y) along its length; t thick.
+void segment(int x, int y, int len, int t, bool across, uint16_t c) {
+  int h = t / 2;
+  if (across) {
+    canvas.fillRect(x + h, y - h, len - 2 * h, 2 * h + 1, c);
+    canvas.fillTriangle(x, y, x + h, y - h, x + h, y + h, c);
+    canvas.fillTriangle(x + len, y, x + len - h, y - h, x + len - h, y + h, c);
+  } else {
+    canvas.fillRect(x - h, y + h, 2 * h + 1, len - 2 * h, c);
+    canvas.fillTriangle(x, y, x - h, y + h, x + h, y + h, c);
+    canvas.fillTriangle(x, y + len, x - h, y + len - h, x + h, y + len - h, c);
+  }
+}
+
+// A digit (0-9; -1 for none: every segment faint), w x ht, t thick.
+void digit(int x, int y, int w, int ht, int t, int d) {
+  static const uint8_t SEGS[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};  // bit 0 = a ... bit 6 = g
+  uint8_t on = d >= 0 && d <= 9 ? SEGS[d] : 0;
+  int h = t / 2, g = 2, mid = y + ht / 2;
+  int left = x + h, right = x + w - h - 1, top = y + h, bottom = y + ht - h - 1;
+  auto c = [&](int bit) { return (on >> bit) & 1 ? AMBER : DIGIT_OFF; };
+  segment(left + g, top, right - left - 2 * g, t, true, c(0));          // a
+  segment(right, top + g, mid - top - 2 * g, t, false, c(1));           // b
+  segment(right, mid + g, bottom - mid - 2 * g, t, false, c(2));        // c
+  segment(left + g, bottom, right - left - 2 * g, t, true, c(3));       // d
+  segment(left, mid + g, bottom - mid - 2 * g, t, false, c(4));         // e
+  segment(left, top + g, mid - top - 2 * g, t, false, c(5));            // f
+  segment(left + g, mid, right - left - 2 * g, t, true, c(6));          // g
+}
+
+// A row of little blocks, lit up to `frac` (0 to 1).
+void blocks(int x, int y, int n, float frac, uint16_t on, uint16_t off) {
+  int lit = isnan(frac) ? 0 : (int)lroundf(constrain(frac, 0.0f, 1.0f) * n);
+  for (int i = 0; i < n; i++) canvas.fillRect(x + i * 11, y, 9, 4, i < lit ? on : off);
+}
+
+String fmt(float v, int places, const char *unit) {
+  if (isnan(v)) return "--";
+  return String(v, places) + unit;
+}
+
+void drawGauges() {
+  canvas.fillSprite(BG);
+  canvas.setTextDatum(TL_DATUM);
+
+  // Revs: 25 bars to 5000, rising like a ramp; green, then amber from 3000, red from 4000
+  const int X0 = 8, PITCH = 11, SW = 9, BASE = 24;
+  float rpm = isnan(shown.rpm) ? 0 : shown.rpm;
+  for (int i = 0; i < 25; i++) {
+    int h = 6 + i * 14 / 24;
+    bool lit = rpm >= (i + 0.5f) * 200;
+    uint16_t on = i < 15 ? GOOD : i < 20 ? AMBER : BAD, off = i < 15 ? GREEN_DIM : i < 20 ? AMBER_DIM : RED_DIM;
+    canvas.fillRect(X0 + i * PITCH, BASE - h, SW, h, lit ? on : off);
+  }
+  canvas.setTextColor(LABEL);
+  for (int k = 0; k <= 5; k++) text(canvas, String(k), X0 + k * 5 * PITCH - (k ? 3 : 0), BASE + 3, TINY);
+  canvas.setTextDatum(MR_DATUM);
+  text(canvas, "RPM", SCREEN_W - 6, BASE - 6, SMALL);
+
+  // The speed, in miles an hour
+  int mph = isnan(shown.kmh) ? -1 : (int)lroundf(shown.kmh / 1.609344f);
+  const int DY = 40, DW = 50, DH = 90, DT = 10, DP = 58;
+  digit(6, DY, DW, DH, DT, mph >= 100 ? mph / 100 % 10 : -1);
+  digit(6 + DP, DY, DW, DH, DT, mph >= 10 ? mph / 10 % 10 : -1);
+  digit(6 + 2 * DP, DY, DW, DH, DT, mph >= 0 ? mph % 10 : -1);
+  canvas.setTextDatum(TR_DATUM);
+  canvas.setTextColor(AMBER);
+  text(canvas, "MPH", 6 + 2 * DP + DW, DY + DH + 4, SMALL);
+
+  // Beside it: temperature, fuel, boost, battery
+  int x = 190, y = 38;
+  auto readout = [&](const char *label, const String &value, uint16_t c) {
+    canvas.setTextDatum(TL_DATUM);
+    canvas.setTextColor(LABEL);
+    text(canvas, label, x, y, SMALL);
+    canvas.setTextDatum(TR_DATUM);
+    canvas.setTextColor(c);
+    text(canvas, value, SCREEN_W - 6, y, SMALL);
+  };
+  float cool = shown.coolant;
+  readout("TEMP", fmt(cool, 0, "C"), isnan(cool) ? LABEL : cool < 60 ? COLD : cool >= 105 ? BAD : GOOD);
+  blocks(x, y + 18, 11, (cool - 40) / 80, isnan(cool) ? AMBER_DIM : cool >= 105 ? BAD : cool < 60 ? COLD : GOOD, GREEN_DIM);
+  y += 26;
+  float fuel = shown.fuelPct;
+  String fuelText = fmt(fuel, 0, "%");
+  if (!isnan(fuel) && !isnan(kmPerPct)) fuelText += " " + String((int)roundf(fuel * kmPerPct / 1.609344f)) + "mi";  // the range, at this car's own mpg
+  readout("FUEL", fuelText, isnan(fuel) ? LABEL : fuel < 12 ? BAD : fuel < 25 ? AMBER : GOOD);
+  blocks(x, y + 18, 11, fuel / 100, fuel < 12 ? BAD : fuel < 25 ? AMBER : GOOD, GREEN_DIM);
+  y += 26;
+  readout("BOOST", fmt(shown.boostBar, 1, " bar"), isnan(shown.boostBar) ? LABEL : AMBER);
+  y += 22;
+  float v = shown.volts;
+  bool lowV = shown.engine ? v < 13.0f || v > 15.0f : v < 12.2f;
+  readout("BATT", fmt(v, 1, "V"), isnan(v) ? LABEL : lowV ? (v < 11.8f ? BAD : AMBER) : GOOD);
+
+  // The trip (or a fault code, every other 4 seconds; or the engine stopped at the lights)
+  canvas.setTextDatum(TL_DATUM);
+  y = 150;
+  int nowFaults = faultsNow();  // failing now (a stored one from long ago is only on the phone)
+  bool fault = (shown.mil || nowFaults) && (millis() / 4000) % 2;
+  if (fault) {
+    canvas.setTextColor(AMBER);
+    int i = faultNowAt((millis() / 8000) % max(1, nowFaults));  // more than one: each in turn
+    String what = String(shown.mil ? "ENGINE LIGHT" : "FAULT");
+    if (i >= 0) {
+      what += String(" ") + shown.codes[i].code;
+      char unit[8];
+      snprintf(unit, sizeof unit, " (%03X)", shown.codes[i].module);  // which control unit
+      if (shown.codes[i].module) what += unit;
+    }
+    if (nowFaults > 1) what += " +" + String(nowFaults - 1);
+    text(canvas, what, 6, y, SMALL);
+  } else if (trip.active) {
+    float mi = trip.km / 1.609344f;
+    char t[48];
+    snprintf(t, sizeof t, "%s%.1f mi  %u:%02u", shown.sim ? "PRACTICE " : "TRIP ", mi, (unsigned)(trip.secs / 3600), (unsigned)(trip.secs / 60 % 60));
+    String line(t);
+    if (!isnan(trip.fuelL) && trip.fuelL > 0.05f) line += "  " + String(mi / (trip.fuelL / 4.54609f), 0) + " mpg";
+    else if (trip.secs > 60) line += "  " + String(mi / (trip.secs / 3600.0f), 0) + " avg";
+    canvas.setTextColor(GOOD);
+    text(canvas, line, 6, y, SMALL);
+    if (!shown.engine) {
+      canvas.setTextDatum(TR_DATUM);
+      canvas.setTextColor(AMBER);
+      text(canvas, "STOP", SCREEN_W - 6, y, SMALL);
+    }
+  }
+
+  // The house's newest line, two rows at most (fuel low: every other 6 s, where's cheapest near home)
+  canvas.drawFastHLine(4, 172, SCREEN_W - 8, FAINT);
+  canvas.setTextDatum(TL_DATUM);
+  y = 176;
+  if (fillTip[0] && (!lineCount || (millis() / 6000) % 2)) {
+    canvas.setTextColor(AMBER);
+    text(canvas, "LOW FUEL - CHEAPEST NEAR HOME:", 4, y, SMALL);
+    text(canvas, fillTip, 4, y + ROW_H, SMALL);
+  } else if (lineCount) {
+    const Line &l = lines[0];
+    bool flashing = millis() < flashUntil && (millis() / 500) % 2;
+    String all = lineText(l);
+    int timeLen = strlen(l.w);
+    for (int r = 0; r < 2 && all.length(); r++) {
+      String part = all;
+      if ((int)all.length() > COLS) {
+        int cut = all.lastIndexOf(' ', COLS);
+        if (r == 1) part = all.substring(0, COLS - 2) + "..";
+        else part = all.substring(0, cut > 0 ? cut : COLS);
+      }
+      all = all.substring(min((int)all.length(), (int)part.length()));
+      all.trim();
+      int xx = 4;
+      if (r == 0 && timeLen) {
+        canvas.setTextColor(MUTED);
+        text(canvas, part.substring(0, timeLen), xx, y, SMALL);
+        xx += 8 * (timeLen + 1);
+        part = part.substring(timeLen + 1);
+      }
+      canvas.setTextColor(l.alert == 1 ? (flashing ? BAD : ALERT) : l.alert == 2 ? WARN : INK);
+      text(canvas, part, xx, y, SMALL);
+      y += ROW_H;
+    }
+  } else {
+    canvas.setTextColor(MUTED);
+    text(canvas, state == S_OFF ? "House: switched off on the admin page" : WiFi.status() != WL_CONNECTED ? "No Wi-Fi: house news when it's back" : "Asking home...", 4, y, SMALL);
+  }
+}
+
+// What the gauges show, roughly: a new picture only when it changes.
+String gaugeState() {
+  char k[160];
+  snprintf(k, sizeof k, "%.0f|%.0f|%.0f|%.0f|%.1f|%.1f|%d|%d|%u|%.1f|%d|%d|%lu|%s|%d", obd.kmh / 1.609344f, obd.rpm / 100, obd.coolant, obd.fuelPct,
+           obd.boostBar, obd.volts, obd.mil, faultsNow() * 100 + (int)((millis() / 8000) % 8), (unsigned)(trip.secs / 60), trip.km / 1.609344f, obd.engine, trip.active,
+           (millis() / 4000) % 2 * (obd.mil || faultsNow()), lineCount ? lines[0].x : "", millis() < flashUntil && (millis() / 500) % 2);
+  return String(k) + "|" + String(kmPerPct) + "|" + fillTip + "|" + (fillTip[0] ? (millis() / 6000) % 2 : 0);
+}
+
 // ---- The info screen (hold the top strip for 2 seconds) ----------------------------------------
 
 String ago(unsigned long ms) {
@@ -711,14 +1103,42 @@ void drawInfo() {
   String code = lastCode == 200 ? "200 OK" : lastCode == 404 ? "404 (off?)" : lastCode ? String(lastCode) + " " + http.errorToString(lastCode) : String("-");
   row("Last", code + ", " + String(fails) + "/" + String(asks) + " failed", lastCode == 200 && fails * 10 < asks + 1 ? INK : lastCode == 404 ? MUTED : WARN);
   row("Data", "about " + (dataBytes < 1048576 ? String(dataBytes / 1024) + " KB" : String(dataBytes / 1048576.0, 1) + " MB") + " since start", INK);
-  row("Up", ago(millis()) + ", after " + restartReason(), INK);
-  row("Memory", String(ESP.getFreeHeap() / 1024) + " KB free", ESP.getFreeHeap() < 30000 ? WARN : INK);
+  row("Up", ago(millis()) + ", " + restartReason() + ", " + String(ESP.getFreeHeap() / 1024) + " KB free", ESP.getFreeHeap() < 30000 ? WARN : INK);
+  GpsNow g;
+  gpsCopy(g);
+  row("GPS", !g.seen ? String("not heard (") + g.baud + " baud)" : g.fix ? String(g.sats) + " satellites, fix" + (isnan(g.hdop) ? "" : " (" + String(g.hdop, 1) + ")") : String(g.sats) + " satellites, no fix yet",
+      g.fix ? INK : g.seen ? WARN : MUTED);
+  int waiting = tripsQueued();
+  row("Car", String(obd.status) + (waiting ? ", " + String(waiting) + " trip" + (waiting > 1 ? "s" : "") + " to send" : ""), obd.carAwake ? INK : MUTED);
+}
+
+// The picture under the strip is drawn in two halves, one after the other, into a picture half its
+// height (memory: Bluetooth, Wi-Fi and HTTPS all at once need the rest). Each draw is the whole
+// screen's, moved up for the bottom half: what's off the half picture isn't kept.
+const int BODY_H = SCREEN_H - BAR_H, HALF_H = BODY_H / 2;
+void drawBodyWhole();
+
+void drawBodyHalf(int half) {
+  canvas.setViewport(0, -half * HALF_H, SCREEN_W, BODY_H);
+  drawBodyWhole();
+  canvas.resetViewport();
 }
 
 void drawBody() {
+  obdCopy(shown);
+  for (int half = 0; half < 2; half++) {
+    drawBodyHalf(half);
+    canvas.pushSprite(0, BAR_H + half * HALF_H);
+  }
+}
+
+void drawBodyWhole() {
+  if (gaugesShown()) {
+    drawGauges();
+    return;
+  }
   if (infoOpen && !alarmText[0]) {
     drawInfo();
-    canvas.pushSprite(0, BAR_H);
     return;
   }
   switch (state) {
@@ -743,7 +1163,6 @@ void drawBody() {
       else drawLog();
       break;
   }
-  canvas.pushSprite(0, BAR_H);
 }
 
 // The strip along the top: the clock, whether the house is armed, and the signal.
@@ -768,7 +1187,7 @@ void drawBar() {
   text(bar, clock, 8, BAR_H / 2 + 1, CLOCK);
 
   if (house[0] && state != S_OFF) {
-    uint16_t c = !strcmp(house, "Disarmed") ? MUTED : !strcmp(house, "Armed") ? BAD : colour(0x00DBAA);
+    uint16_t c = !strcmp(house, "Disarmed") ? MUTED : !strcmp(house, "Armed") ? BAD : ARMED_OFF;
     int w = width(bar, house, SMALL) + 16;
     int x = 96;
     bar.fillRoundRect(x, 5, w, BAR_H - 10, 8, c);
@@ -806,7 +1225,11 @@ void checkTouch() {
   if (!down && wasDown && !held) {  // a tap (acted on as the finger lifts, so a hold doesn't scroll too)
     if (infoOpen) {
       infoOpen = false;
+    } else if (gaugesShown()) {  // the gauges: the house's stream for a while
+      houseUntil = millis() + PAGE_BACK_MS;
+      scrollRows = 0;
     } else if (state == S_OK && !alarmText[0]) {
+      if (driving()) houseUntil = millis() + PAGE_BACK_MS;  // still looking: the gauges wait
       int most = max(0, rowCount - ROWS);
       if (downY <= SCREEN_H / 2) scrollRows = min(scrollRows + ROWS - 1, most);  // the top half: further back
       else scrollRows = max(scrollRows - (ROWS - 1), 0);                         // the bottom half: back to now
@@ -842,9 +1265,12 @@ void sendScreenshot() {
   c.print("\r\n\r\n");
   c.write(head, 54);
   static uint8_t row[SCREEN_W * 3];
+  int drawn = -1;  // which half of the picture under the strip is in the half picture (drawn again for this)
   for (int y = SCREEN_H - 1; y >= 0; y--) {
+    int half = y < BAR_H ? -1 : (y - BAR_H) / HALF_H;
+    if (half >= 0 && half != drawn) drawBodyHalf(drawn = half);
     for (int x = 0; x < SCREEN_W; x++) {
-      uint16_t p = y < BAR_H ? bar.readPixel(x, y) : canvas.readPixel(x, y - BAR_H);
+      uint16_t p = y < BAR_H ? bar.readPixel(x, y) : canvas.readPixel(x, y - BAR_H - half * HALF_H);
       row[x * 3] = (p & 0x1F) << 3;           // blue
       row[x * 3 + 1] = ((p >> 5) & 0x3F) << 2;  // green
       row[x * 3 + 2] = (p >> 11) << 3;         // red
@@ -922,9 +1348,16 @@ void bootScreen() {
 
 // ---- 6. setup() and loop() --------------------------------------------------------------------
 
+void memNote(const char *when) {  // the free memory at each step, on the USB log
+  Serial.printf("MEM %-16s free %6u  least %6u  biggest %6u\n", when, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.println("Car display starting");
+  memNote("start");
+  loadDrops();
+  addDrop(D_START, esp_reset_reason(), -1);
 
   tft.init();
   tft.setRotation(1);  // sideways, USB on the right
@@ -932,21 +1365,23 @@ void setup() {
   pinMode(TFT_BL, OUTPUT);
   analogWrite(TFT_BL, DAY_BRIGHTNESS);
 
-  canvas.setColorDepth(8);  // 8-bit colour: the picture fits in memory alongside HTTPS
-  if (!canvas.createSprite(SCREEN_W, SCREEN_H - BAR_H)) Serial.println("Not enough memory for the picture!");
-  bar.setColorDepth(8);
-  bar.createSprite(SCREEN_W, BAR_H);
+  if (!canvas.make(SCREEN_W, HALF_H)) Serial.println("Not enough memory for the picture!");
+  if (!bar.make(SCREEN_W, BAR_H)) Serial.println("Not enough memory for the top strip!");
+  memNote("sprites");
 
   touchSpi.begin(XPT_CLK, XPT_MISO, XPT_MOSI, XPT_CS);
   touch.begin(touchSpi);
   touch.setRotation(1);
   bootScreen();
 
+  obdSetup();  // the car: its own task, finding the OBD adapter (src/obd.cpp)
+  gpsSetup();  // the GPS: its own small task (src/gps.cpp)
+  memNote("obd task");
   secureClient.setCACert(CA_CERTS);  // only the real Let's Encrypt certificate for the Pi's address will do
 
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("carscreen");
-  WiFi.setSleep(false);
+  WiFi.setSleep(true);  // Bluetooth (the OBD adapter) needs the Wi-Fi's power saving on: the radio is shared
   WiFi.onEvent(onWifiEvent);
   WiFi.setAutoReconnect(false);  // keepWifi() chooses (the driver's own reconnecting would only ever go back to the same network)
   configTzTime("GMT0BST,M3.5.0/1,M10.5.0", "pool.ntp.org", "time.google.com");  // UK time
@@ -954,11 +1389,13 @@ void setup() {
   ArduinoOTA.setHostname("carscreen");
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
+    updating = true;  // no more Bluetooth searches: the radio's the update's
     tft.fillScreen(BG);
     tft.setTextColor(INK);
     tft.setTextDatum(MC_DATUM);
     text(tft, "Updating...", SCREEN_W / 2, SCREEN_H / 2, BIG);
   });
+  ArduinoOTA.onError([](ota_error_t) { updating = false; });
   ArduinoOTA.begin();
   web.on("/screen.bmp", sendScreenshot);
   web.on("/info", []() {  // the info screen, to see it: /info?key=OTA_PASSWORD (&close=1 closes it)
@@ -967,6 +1404,27 @@ void setup() {
     infoAt = millis();
     redraw = true;
     web.send(200, "text/plain", infoOpen ? "info" : "closed");
+  });
+  // The car (at home, for checking): /obd?key=... what it knows; &sim=1 or &sim=0 practice mode;
+  // &scan=1 finds the car's control units again; &forget=1 forgets the adapter (for a new one);
+  // &cmd=0105 asks the adapter something
+  // (a made-up drive, to see the gauges); &cmd=0105 a command to the adapter, and its answer.
+  web.on("/obd", []() {
+    if (web.arg("key") != OTA_PASSWORD) return web.send(403, "text/plain", "key?");
+    if (web.hasArg("sim")) obdSim(web.arg("sim") == "1");
+    if (web.hasArg("scan")) obdScan();
+    if (web.hasArg("forget")) obdForgetAdapter();  // a different adapter from now on  // find the car's control units again (at the next standstill)
+    if (web.hasArg("away")) {  // ask the Pi the car's way for a while (a test of HTTPS beside Bluetooth)
+      awayTestUntil = millis() + 1000UL * constrain(web.arg("away").toInt(), 0, 600);
+      http.end();  // a fresh connection, the other way
+    }
+    if (web.hasArg("cmd")) return web.send(200, "text/plain", obdCommand(web.arg("cmd"), 7000));
+    redraw = true;
+    web.send(200, "application/json", obdStatusJson());
+  });
+  web.on("/gps", []() {  // the GPS now, for checking at home: /gps?key=OTA_PASSWORD
+    if (web.arg("key") != OTA_PASSWORD) return web.send(403, "text/plain", "key?");
+    web.send(200, "application/json", gpsJson());
   });
   web.on("/type", []() {  // type out the newest n lines again, to see it: /type?n=2&key=OTA_PASSWORD
     if (web.arg("key") != OTA_PASSWORD) return web.send(403, "text/plain", "key?");
@@ -981,8 +1439,14 @@ void setup() {
 void loop() {
   static unsigned long lastAsk = 0, lastFrame = 0, lastGood = 0;
   static int brightness = -1;
+  static unsigned long memAt = 0;
+  if (millis() - memAt > 60000) memNote(WiFi.status() == WL_CONNECTED ? "running, wifi" : "running"), memAt = millis();
   ArduinoOTA.handle();
   web.handleClient();
+  if (droppedReason >= 0) {  // the network let go of us (seen in onWifiEvent)
+    addDrop(D_DROP, droppedReason, droppedNet);
+    droppedReason = -1;
+  }
   keepWifi();
   checkTouch();
 
@@ -1013,7 +1477,24 @@ void loop() {
   // The alarm flashes, so it needs a new picture often; the log only when a letter's typed, a line's
   // "entered" or the cursor blinks.
   bool logShown = (state == S_OK || (gotLines && (state == S_ASKING || state == S_NO_ANSWER))) && !alarmText[0];
-  if (logShown && !infoOpen && typeTick()) redraw = true;
+  bool gauges = gaugesShown();
+  static bool wereGauges = false;
+  static String gaugeKey;
+  static unsigned long gaugeAt = 0;
+  if (gauges != wereGauges) {
+    wereGauges = gauges;
+    redraw = true;
+  }
+  if (gauges && millis() - gaugeAt > 150) {  // the car's numbers: up to 6 pictures a second, when they change
+    gaugeAt = millis();
+    String k = gaugeState();
+    if (k != gaugeKey) {
+      gaugeKey = k;
+      redraw = true;
+    }
+  } else if (logShown && !infoOpen && typeTick()) {
+    redraw = true;
+  }
   if (redraw || (alarmText[0] && millis() - lastFrame > 100)) {
     redraw = false;
     lastFrame = millis();

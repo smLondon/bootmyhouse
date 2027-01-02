@@ -61,6 +61,7 @@ TV is on.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import html
 import json
 import logging
@@ -91,7 +92,7 @@ SEARCH_TARGET = "urn:lge-com:service:webos-second-screen:1"
 SEARCH_SECONDS = 3
 BROWSER = "com.webos.app.browser"
 PAIR_SECONDS = 60  # time to press OK on the remote
-WAKE_SECONDS = 30  # from Wake-on-LAN to the TV answering
+WAKE_SECONDS = 60  # from Wake-on-LAN to the TV answering (a TV in deep standby on Wi-Fi is slow)
 ATHAAN_LEAD_S = 90  # the LG TV's got ready this long before the athaan: waking, then the dashboard loading
 ATHAAN_NO_WAKE = ["fajr"]  # not switched on for these (dawn); a TV that's on still gets the card or a pop-up
 # What the TV shows when no app's running: only then is the dashboard opened over it (the
@@ -233,11 +234,27 @@ def norm_mac(mac: str) -> str:
     return str(mac).strip().lower().replace("-", ":")
 
 
-def wake_on_lan(mac: str) -> None:
+def wake_on_lan(mac: str, host: str | None = None) -> None:
+    """The Wake-on-LAN packet, every way it might reach a TV on Wi-Fi: the all-networks broadcast,
+    the home network's own broadcast (x.x.x.255 on a /24, which access points pass on more readily),
+    and straight to its last address; each on ports 9 and 7. (29 Dec 2026: the LG TV on Wi-Fi
+    had woken for 1 athaan in 8 with the first alone.)"""
     packet = b"\xff" * 6 + bytes.fromhex(re.sub(r"[^0-9a-fA-F]", "", mac)) * 16
+    targets = ["255.255.255.255"]
+    if host:
+        try:
+            targets.append(str(ipaddress.ip_network(f"{local_address(host)}/24", strict=False).broadcast_address))
+        except (OSError, ValueError):
+            pass
+        targets.append(host)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        s.sendto(packet, ("255.255.255.255", 9))
+        for to in targets:
+            for port in (9, 7):
+                try:
+                    s.sendto(packet, (to, port))
+                except OSError:
+                    pass  # e.g. no route to its old address: the broadcasts still go
 
 
 def local_address(host: str) -> str:
@@ -633,17 +650,23 @@ class TvCast(Provider):
                 if sec and sec.armed:
                     log.info("tv: athaan for %s: the TV's off, and the alarm's set: left off", name)
                     return
-                await self.command(tv_id, "show")  # Wake-on-LAN, then the dashboard
+                await self.command(tv_id, "show", athaan=True)  # Wake-on-LAN, then the dashboard
                 log.info("tv: switched on for the athaan (%s), with the dashboard", name)
                 logbook.record("lights", f"LG TV switched on for the athaan ({name})", "tv")
                 undo = "off"
             else:
                 app = await self.foreground_app(rec)
                 if app == BROWSER:
-                    log.info("tv: athaan for %s: the dashboard (or the browser) is already on", name)
+                    if rec.get("view") in ("dos", "teletext", "ssn"):
+                        # The DOS or Teletext dashboard: the normal one for the card, then back to it.
+                        await asyncio.sleep(max(0.0, at - 15 - time.time()))
+                        await self.command(tv_id, "show", athaan=True)
+                        log.info("tv: athaan for %s: from the %s dashboard to the normal one, and back after", name, rec["view"])
+                    else:
+                        log.info("tv: athaan for %s: the dashboard (or the browser) is already on", name)
                     return
                 if app in HOME_APPS:
-                    await self.command(tv_id, "show")
+                    await self.command(tv_id, "show", athaan=True)
                     log.info("tv: athaan for %s: the dashboard opened over the home screen", name)
                     undo = "close"
                 else:
@@ -893,14 +916,25 @@ class TvCast(Provider):
             self.save()
         return casts
 
-    def dashboard_url(self, host: str, port: int | None = None, view: str | None = None) -> str:
+    def dashboard_url(self, host: str, port: int | None = None, view: str | None = None, athaan: bool = False, name: str | None = None) -> str:
         """The dashboard's address for a TV: the normal one, the DOS one (/dos), or the Teletext
-        one (/teletext) if it's been switched to that ("view" in its record, kept until switched)."""
-        base = str(self.settings["url"]) if self.settings.get("url") else f"http://{local_address(host)}{f':{port}' if port and port != 80 else ''}/"
+        one (/teletext) if it's been switched to that ("view" in its record, kept until switched).
+        For the athaan, always the normal one, which has the athaan card: a TV on DOS or Teletext
+        gets `?after_athaan=dos`, and goes back to it once the card's gone (frontend/src/App.svelte).
+        A TV with its own address in `urls` (by part of its name) gets that one: YouTube won't play
+        its videos on a page opened by a bare IP address (the sports news view), so a Chromecast
+        that asks Google's DNS itself can be given a public name pointing at the Pi (31 Dec 2026)."""
+        own = next((str(u) for k, u in (self.settings.get("urls") or {}).items() if name and str(k).lower() in name.lower()), None)
+        base = own or (str(self.settings["url"]) if self.settings.get("url") else f"http://{local_address(host)}{f':{port}' if port and port != 80 else ''}/")
+        base = base if base.endswith("/") else base + "/"
+        if athaan:
+            return base.rstrip("/") + f"/?after_athaan={view}" if view in ("dos", "teletext", "ssn") else base
         if view == "dos":
             return base.rstrip("/") + "/dos"
         if view == "teletext":
             return base.rstrip("/") + "/teletext"
+        if view == "ssn":
+            return base.rstrip("/") + "/ssn"
         return base
 
     async def wake(self, rec: dict[str, Any]) -> None:
@@ -912,7 +946,7 @@ class TvCast(Provider):
             raise TvError("The TV is off. Switch it on with the remote and try again.")
         until = time.monotonic() + WAKE_SECONDS
         while time.monotonic() < until:
-            wake_on_lan(rec["mac"])
+            wake_on_lan(rec["mac"], rec.get("host"))
             for _ in range(5):
                 await self.locate()  # waking up, it may come back on a new address
                 if await reachable(rec["host"]):
@@ -944,8 +978,9 @@ class TvCast(Provider):
             casts = [(i, r) for i, r in casts if name.lower() in str(r.get("name", "")).lower()]
         return casts[0] if casts else None
 
-    async def command(self, tv_id: str, command: str, port: int | None = None) -> None:
-        """show (switching it on if need be), close the browser, or off. Raises TvError."""
+    async def command(self, tv_id: str, command: str, port: int | None = None, athaan: bool = False) -> None:
+        """show (switching it on if need be), close the browser, or off. Raises TvError.
+        athaan: show the normal dashboard, for its athaan card, whichever view the TV is on."""
         rec = self.tvs[tv_id]
         try:
             if rec.get("kind") == "chromecast":
@@ -958,7 +993,7 @@ class TvCast(Provider):
                         return
                 elif command in ("playstation", "off"):
                     raise TvError("This TV has no IR blaster to switch it with")
-                await asyncio.to_thread(cast_run, tv_id, rec, "show" if command == "show" else "close", self.dashboard_url(rec["host"], port, rec.get("view")))
+                await asyncio.to_thread(cast_run, tv_id, rec, "show" if command == "show" else "close", self.dashboard_url(rec["host"], port, rec.get("view"), athaan, rec.get("name")))
                 return
             if command == "toast":
                 if not await self.toast("A test from the family dashboard", rec.get("name"), ask=True):
@@ -973,7 +1008,7 @@ class TvCast(Provider):
                     rec["key"] = tv.key
                     self.save()
                 if command == "show":
-                    await tv.request("system.launcher/open", {"target": self.dashboard_url(rec["host"], port, rec.get("view"))})
+                    await tv.request("system.launcher/open", {"target": self.dashboard_url(rec["host"], port, rec.get("view"), athaan)})
                 elif command == "close":
                     await tv.request("system.launcher/close", {"id": BROWSER})
                 elif command == "off":
@@ -986,7 +1021,7 @@ class TvCast(Provider):
         (/teletext). Kept until switched back, through the TV going off and on. A TV that's
         showing the dashboard now switches straight away; one that's off just remembers it."""
         rec = self.tvs[tv_id]
-        if view in ("dos", "teletext"):
+        if view in ("dos", "teletext", "ssn"):
             rec["view"] = view
         else:
             rec.pop("view", None)
@@ -996,7 +1031,7 @@ class TvCast(Provider):
             if rec.get("kind") == "chromecast":
                 p = self.playing.get(tv_id)
                 if await cast_reachable(rec["host"]) and (not p or p.get("app") in IDLE_APPS):
-                    await asyncio.to_thread(cast_run, tv_id, rec, "show", self.dashboard_url(rec["host"], port, rec.get("view")))
+                    await asyncio.to_thread(cast_run, tv_id, rec, "show", self.dashboard_url(rec["host"], port, rec.get("view"), name=rec.get("name")))
             elif await self.is_on(rec):
                 async with Tv(rec["host"], rec.get("key")) as tv:
                     await tv.request("system.launcher/open", {"target": self.dashboard_url(rec["host"], port, rec.get("view"))})
@@ -1038,7 +1073,7 @@ class TvCast(Provider):
     async def run(self, tv_id: str, command: str, request: Request) -> None:
         if tv_id not in self.tvs:
             raise HTTPException(404, "No such TV. Search for TVs again.")
-        if command in ("dos", "teletext", "normal"):
+        if command in ("dos", "teletext", "ssn", "normal"):
             await self.set_view(tv_id, command, request.url.port)
             return
         try:
@@ -1122,7 +1157,7 @@ async def tv_command(tv_id: str, command: str, request: Request):
     p: TvCast | None = request.app.state.hub.providers.get("tv")
     if p is None:
         raise HTTPException(404, "The TV isn't enabled in config.yaml")
-    if command not in ("show", "close", "off", "toast", "playstation", "dos", "teletext", "normal"):
+    if command not in ("show", "close", "off", "toast", "playstation", "dos", "teletext", "ssn", "normal"):
         raise HTTPException(400, f"Unknown command {command!r}")
     await p.run(tv_id, command, request)
     return {"ok": True}

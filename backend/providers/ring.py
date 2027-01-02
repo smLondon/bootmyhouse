@@ -32,7 +32,7 @@ import json
 import logging
 import re
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -63,9 +63,21 @@ CHECK_SECONDS = 60  # how often to check the push connection is alive
 # looked healthy, and a day's rings and motion were missed). Each refresh compares Ring's history with
 # what came by push: an event MISSED_AFTER old that never came is caught up (faces), and two of them,
 # or a ring, mean registering afresh (at most every RESET_GAP) and a banner for RESET_SHOWN.
-MISSED_AFTER = 180
-RESET_GAP = 3600
+# (31 Dec 2026: from at least 28 Dec no push arrived at all, though Google's push service and Ring
+# both accepted each registration; registering afresh every hour, 11 times, changed nothing and only
+# repeated the alert. So at most once a day now: the safety net still catches every event late.)
+# (1 Jan 2027: still no push at all, on the newest ring-doorbell and firebase-messaging. So between
+# refreshes a light look at the history every HISTORY_EVERY catches each event a minute or two
+# late rather than up to 15: a missed one starts a refresh at once, for Ring's picture of it.
+# Never a live snapshot for it: that wakes the battery doorbell.)
+MISSED_AFTER = 60
+HISTORY_EVERY = 60
+HISTORY_BACKOFF = 5 * 60  # after a failed look (Ring busy, or asking us to slow down)
+RESET_GAP = 24 * 3600
 RESET_SHOWN = 3 * 3600
+# Until then, the push library's debug lines are logged (the Ring listener and the push connection): a
+# notification Ring sends in a shape the library doesn't know is otherwise dropped without a word.
+DEBUG_PUSH_UNTIL = datetime(2027, 1, 3).timestamp()
 DRIVE_PATH = DATA_DIR / "ring_drive.json"  # Gemini's answer for each picture, by its file name
 DRIVE_SYSTEM = """You look at a picture from a Ring video doorbell by the front door of a house, and say \
 which of the family's cars is parked on the drive. Only one car fits on it.
@@ -276,27 +288,27 @@ class Doorbell(Provider):
         reset = self.push_reset if self.push_reset and time.time() - self.push_reset["at"] < RESET_SHOWN else None
         return {"doorbells": out, "push_reset": reset}
 
-    async def _check_missed(self, device: Any, history: list[dict[str, Any]]) -> None:
+    async def _check_missed(self, device: Any, history: list[dict[str, Any]]) -> int:
         """The safety net (see MISSED_AFTER): Ring's history against what came by push."""
         now = time.time()
         if not self._listen_since:
-            return
+            return 0
         missed = [
             h for h in history
             if h.get("kind") in ("ding", "motion") and int(h["id"]) not in self._pushed
             and self._listen_since + 60 < h["created_at"].timestamp() < now - MISSED_AFTER
         ]
         if not missed:
-            return
+            return 0
         for h in sorted(missed, key=lambda h: h["created_at"]):
             self._pushed.add(int(h["id"]))  # caught up once
             self.events.publish("ring_event", {"id": int(h["id"]), "kind": h["kind"], "device_id": device.id, "device": device.name, "at": h["created_at"].timestamp()})
         words = ", ".join(f"{'a ring' if h['kind'] == 'ding' else 'motion'} at {h['created_at'].astimezone().strftime('%H:%M')}" for h in missed)
         log.warning("Ring: missed by push: %s (caught up for the faces)", words)
         if len(missed) < 2 and not any(h["kind"] == "ding" for h in missed):
-            return
-        if self.push_reset and now - self.push_reset["at"] < RESET_GAP:
-            return
+            return len(missed)
+        if now - self._last_reset() < RESET_GAP:
+            return len(missed)
         log.warning("Ring: push notifications aren't coming through: registering afresh")
         logbook.record("security", f"Ring: doorbell events weren't coming through ({words}); registered afresh", "bell")
         if PUSH_PATH.exists():
@@ -304,6 +316,31 @@ class Doorbell(Provider):
         self.push_reset = {"at": now, "missed": len(missed)}
         self._listen_since = 0.0
         await self._stop_listener()  # start()'s loop sees it gone and connects again, registering afresh
+        return len(missed)
+
+    async def _watch_history(self) -> None:
+        """The safety net between refreshes: each doorbell's newest events every HISTORY_EVERY,
+        against what came by push (_check_missed); any missed: a refresh now, for its picture."""
+        while True:
+            await asyncio.sleep(HISTORY_EVERY)
+            try:
+                ring = await self._client()
+                caught = 0
+                for d in self._doorbells(ring):
+                    caught += await self._check_missed(d, await d.async_history(limit=10))
+                if caught:
+                    self.request_refresh()
+            except Exception as e:
+                log.info("Ring: couldn't look at the history just now (%s); again in %d minutes", e, HISTORY_BACKOFF // 60)
+                await asyncio.sleep(HISTORY_BACKOFF)
+
+    def _last_reset(self) -> float:
+        """When it last registered afresh: this run's, or the newest set-aside registration's (so a
+        restart doesn't start the count again)."""
+        at = self.push_reset["at"] if self.push_reset else 0.0
+        for p in PUSH_PATH.parent.glob("ring_push.json.bak-2*"):
+            at = max(at, p.stat().st_mtime)
+        return at
 
     # --- The event log, for the Stats tab ------------------------------------------
 
@@ -425,6 +462,12 @@ class Doorbell(Provider):
         if not TOKEN_PATH.exists():
             return
         self._loop = asyncio.get_running_loop()
+        if time.time() < DEBUG_PUSH_UNTIL:
+            # (not firebase_messaging.fcmregister: its debug lines hold the push credentials)
+            for name in ("ring_doorbell.listen", "firebase_messaging.fcmpushclient"):
+                logging.getLogger(name).setLevel(logging.DEBUG)
+            log.info("Ring: logging the push library's debug lines until %s", time.strftime("%d %b %Y", time.localtime(DEBUG_PUSH_UNTIL)))
+        self._history_task = asyncio.create_task(self._watch_history(), name="ring-history")
         delay = CHECK_SECONDS
         while True:
             try:

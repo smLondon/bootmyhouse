@@ -5,7 +5,7 @@
   the width holds in Bedstead's own letter shape (40 to 80: ~55 on 4:3, ~66 on 16:10, ~74 on 16:9).
   Data: GET /api/teletext (core/teletext.py). Font: /teletext/font.woff (Bedstead).
   Query params:
-    ?page=200    start on a page (100, 101, 150, 160, 200, 300, 400, 430, 500, 600, 700, 800)
+    ?page=200    start on a page (100, 101, 150, 160, 200, 300, 302, 340, 400, 430, 500, 600, 700, 800)
     ?remote=1    start with the remote keypad panel open beside the screen
     ?fit=1       keep to 40x25, centred on black
     ?crt=0       disable CRT scanlines
@@ -333,15 +333,20 @@
           150: [100, 200, 600, 100],
           160: [500, 400, 200, 100],
           200: [700, 600, 400, 100],
-          300: [101, 500, 400, 100],
+          300: [302, 340, 101, 100],
+          302: [300, 340, 500, 100],
+          340: [300, 302, 500, 100],
           400: [500, 430, 200, 100],
-          430: [500, 400, 101, 100],
+          430: [500, 440, 101, 100],
+          440: [430, 400, 101, 100],
+          250: [400, 430, 500, 100],
           500: [430, 400, 160, 100],
           600: [200, 700, 500, 100],
           700: [200, 600, 400, 100],
-          800: [500, 300, 400, 100]
+          800: [810, 300, 400, 100],
+          810: [810, 800, 300, 100] // (in a game the coloured buttons answer instead)
         };
-        var ORDER = [100, 101, 160, 200, 300, 400, 430, 500, 600, 700, 800];
+        var ORDER = [100, 101, 160, 200, 250, 300, 302, 340, 400, 430, 440, 500, 600, 700, 800, 810];
         var POLL_MS = 10000;
         var SUB_MS = 12000;
         var BACK_MIN = 15;
@@ -361,7 +366,7 @@
           crt: params.get('crt') !== '0',
           wideMode: params.get('fit') !== '1', // default: true un-stretched wide fill!
           cols: 40,
-          remoteOpen: params.get('remote') === '1',
+          remoteOpen: params.get('remote') === '1' || params.get('send') === '1',
           wait: params.get('wait') !== '0',
           entry: '',
           seek: '',
@@ -521,7 +526,13 @@
           E: ['######', '######', '##....', '#####.', '#####.', '##....', '##....', '######', '######'],
           F: ['######', '######', '##....', '#####.', '#####.', '##....', '##....', '##....', '##....'],
           A: ['.####.', '######', '##..##', '##..##', '######', '######', '##..##', '##..##', '##..##'],
-          X: ['##..##', '##..##', '##..##', '.####.', '..##..', '.####.', '##..##', '##..##', '##..##']
+          X: ['##..##', '##..##', '##..##', '.####.', '..##..', '.####.', '##..##', '##..##', '##..##'],
+          M: ['#....#', '##..##', '######', '######', '##..##', '##..##', '##..##', '##..##', '##..##'],
+          I: ['######', '######', '..##..', '..##..', '..##..', '..##..', '..##..', '######', '######'],
+          N: ['##..##', '###.##', '######', '######', '##.###', '##..##', '##..##', '##..##', '##..##'],
+          D: ['#####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '#####.'],
+          B: ['#####.', '######', '##..##', '#####.', '#####.', '##..##', '##..##', '######', '#####.'],
+          L: ['##....', '##....', '##....', '##....', '##....', '##....', '##....', '######', '######']
         };
         function bigWord(w) {
           var rows = [];
@@ -585,7 +596,11 @@
           for (var i = 0; i < count; i++) {
             var L = padR(leftLines[i] || '', leftW);
             var R = rightLines[i] || '';
-            out.push(L + (sep || '  ') + R);
+            var gap = sep || '  ';
+            // Flash (^F) lasts to the end of the row, so a flashing left column (a disrupted tube
+            // line) would make the right one flash too: Steady (^S) in the gap's last cell stops it.
+            if (L.indexOf('^F') >= 0 && gap.length >= 1) gap = gap.slice(1) + '^S';
+            out.push(L + gap + R);
           }
           return out;
         }
@@ -736,13 +751,18 @@
           if (no === '150') return pg150(d, C);
           if (no === '160') return pg160(d, C);
           if (no === '200') return pg200(d, C);
+          if (no === '250') return pg250(C);
           if (no === '300') return pg300(d, C);
+          if (no === '302') return pg302(d, C);
+          if (no === '340') return pg340(d, C);
           if (no === '400') return pg400(d, C);
           if (no === '430') return pg430(d, C);
+          if (no === '440') return pg440(d, C);
           if (no === '500') return pg500(d, C);
           if (no === '600') return pg600(d, C);
           if (no === '700') return pg700(d, C);
           if (no === '800') return pg800(C);
+          if (no === '810') return pg810(C);
           return pg100(d, C);
         }
 
@@ -843,8 +863,9 @@
             var grid3 = [
               [['Today', '500'], ['House', '200'], ['Weather', '400']],
               [['Prayer times', '160'], ['Energy', '700'], ['Travel', '430']],
-              [['News', '101'], ['Logbook', '600'], ['Football', '300']],
-              [['Fun page', '800'], ['', ''], ['', '']]
+              [['News', '101'], ['Logbook', '600'], ['Sport', '300']],
+              [['Football', '302'], ['Cricket', '340'], ['Fun page', '800']],
+              [['Holidays', '250'], ['', ''], ['', '']]
             ];
             for (var g3 = 0; g3 < grid3.length; g3++) {
               rows.push(ixRow(grid3[g3], C));
@@ -858,17 +879,36 @@
               [['Prayer times', '160'], ['Energy', '700']],
               [['Weather', '400'], ['Logbook', '600']],
               [['Travel', '430'], ['News', '101']],
-              [['Football', '300'], ['Fun page', '800']]
+              [['Sport', '300'], ['Football', '302']],
+              [['Cricket', '340'], ['Fun page', '800']],
+              [['Holidays', '250'], ['', '']]
             ];
             for (var g2 = 0; g2 < grid2.length; g2++) {
               if (!grid2[g2]) { rows.push(''); continue; }
               rows.push(ixRow(grid2[g2], C));
               links = links.concat(ixLinks(grid2[g2], y + g2, C));
             }
-            rows.push('');
+            // (no blank row here: seven rows of pages leave just room for the foot)
             rows = rows.concat(glanceRows(d, C, false));
           }
-          rows.push('');
+          if (C >= 52) rows.push(''); // narrow, six rows of pages leave no room for it
+          // An advert now and then (the user's choice, 2 Jan 2027: 1 in 3 visits to P100) in place of
+          // "Don't forget": the same four rows. Its words come from the sports news's advert
+          // (sports_news.ad, core/teletext.py _ad); none in demo mode.
+          if (state.adFor !== pageAt) {
+            state.adFor = pageAt;
+            state.adOn = Math.random() < 1 / 3;
+            state.adI = (state.adI || 0) + 1;
+          }
+          var ad = d && d.ad;
+          if (state.adOn && ad && ad.lines && ad.lines.length) {
+            var al = ad.lines[state.adI % ad.lines.length];
+            rows.push(RULE('R', C));
+            rows.push('^R^n^W' + padR(' ' + trunc(ad.name || '', C - 14), C - 12) + '^YADVERT ');
+            rows.push('^Y' + trunc(al[0], C - 1));
+            rows.push('^W' + padR(trunc(al[1] || '', C - ad.handle.length - 3), C - ad.handle.length - 2) + '^C' + ad.handle);
+            return { subs: [rows], fast: [['Today', 500], ['House', 200], ['Weather', 400], ['Travel', 430]], links: links };
+          }
           rows.push(RULE('B', C));
           rows = rows.concat(bar('M', 'W', " Don't forget", C, false));
           var dfRow1Y = rows.length + 1;
@@ -879,25 +919,102 @@
           return { subs: [rows], fast: [['Today', 500], ['House', 200], ['Weather', 400], ['Travel', 430]], links: links };
         }
 
-        function pg101(d, C) {
-          var items = (d && d.news && d.news.news && d.news.news.items) || [];
-          var rows = title('R', 'W', ' News headlines', C).concat(['']);
+        // 250 Holidays, the way the old Teletext holiday pages had them: real deals flying from London
+        // (core/holidays.py, from HolidayPirates' public feed), four to a sub-page, cycling.
+        var HOL = null;
+        function loadHolidays() {
+          fetch('/api/teletext/holidays', { cache: 'no-store' }).then(function (r) { return r.json(); })
+            .then(function (h) { HOL = h; }).catch(function () {});
+        }
+        function pg250(C) {
+          var deals = (HOL && HOL.deals) || [];
+          var per = 4, n = Math.max(1, Math.ceil(deals.length / per));
+          var subs = [];
+          for (var p = 0; p < n; p++) {
+            var rows = barSplit('C', 'B', ' Holidays', (p + 1) + '/' + n + ' ', C, true).concat(['^WLatest deals flying from London', '']);
+            if (!deals.length) rows.push(HOL ? '^CNo deals from London just now.' : '^CLoading the holiday deals...');
+            for (var i = p * per; i < Math.min(deals.length, (p + 1) * per); i++) {
+              var h = deals[i];
+              var price = (h.under ? 'u/' : '') + '\u00a3' + h.price;
+              var place = String(h.place || '').toUpperCase();
+              rows.push('^C' + padR(trunc(place, C - price.length - 4), C - price.length - 3) + '^Y' + price);
+              var bits = [];
+              if (h.nights) bits.push(h.nights + (h.nights === 1 ? ' night' : ' nights'));
+              if (h.stars) bits.push(h.stars + '*');
+              if (h.board) bits.push(h.board);
+              if (h.month) bits.push(h.month);
+              rows.push('^W' + trunc(bits.join(' ') || clean(h.title), C - 1));
+              var fly = 'Fly ' + (h.airport === 'London' ? 'from London' : 'from ' + h.airport);
+              // (the deal's own title too, where there's room: wide screens)
+              rows.push(C >= 52 ? '^G' + fly + '  ^W' + trunc(clean(h.title), C - fly.length - 4) : '^G' + fly);
+              rows.push('');
+            }
+            while (rows.length < 20) rows.push('');
+            rows.push(RULE('C', C));
+            rows.push('^WDeals from ' + ((HOL && HOL.source) || 'HolidayPirates') + '. Prices pp.');
+            subs.push(rows);
+          }
+          return { subs: subs, fast: [['Weather', 400], ['Travel', 430], ['Today', 500], ['Index', 100]] };
+        }
+
+        // A page of headlines from one of the news provider's feeds (core/teletext.py _news).
+        // A merged feed's (cricket's) stories say which site they're from.
+        function headlinePage(d, key, rows, C, loading) {
+          var items = (d && d.news && d.news[key] && d.news[key].items) || [];
           if (!items.length) {
-            rows.push('^CLoading BBC News...');
+            rows.push('^C' + loading);
           } else {
             var count = C >= 52 ? 6 : 5;
             for (var i = 0; i < Math.min(count, items.length) && rows.length < 19; i++) {
               var it = items[i];
               rows.push('^Y' + (wrap(it.title, C - 1, 1)[0] || ''));
-              var sl = wrap(it.summary, C - 1, C >= 52 ? 2 : 1);
-              for (var s = 0; s < sl.length && rows.length < 20; s++) rows.push('^W' + sl[s]);
+              var tag = '';
+              if (it.source) {
+                var names = [it.source].concat(it.also || []);
+                for (var n = 0; n < names.length; n++) names[n] = String(names[n]).replace(/^BBC Sport$/, 'BBC');
+                tag = names.join('+') + ' ';
+              }
+              var sl = wrap(tag + clean(it.summary), C - 1, C >= 52 ? 2 : 1);
+              for (var s = 0; s < sl.length && rows.length < 20; s++) {
+                // The site's name in green, then its summary (the colour code takes a cell too).
+                rows.push(s === 0 && tag ? '^G' + sl[s].slice(0, tag.length - 1) + '^W' + sl[s].slice(tag.length) : '^W' + sl[s]);
+              }
               if (rows.length < 20) rows.push('');
             }
           }
           while (rows.length < 20) rows.push('');
+          return rows;
+        }
+
+        function pg101(d, C) {
+          var rows = headlinePage(d, 'news', title('R', 'W', ' News headlines', C).concat(['']), C, 'Loading BBC News...');
           rows.push(RULE('R', C));
           rows.push('^CLive headlines from BBC News.');
           return { subs: [rows], fast: [['Sport', 300], ['Weather', 400], ['Travel', 430], ['Index', 100]] };
+        }
+
+        // 300 Sport, the way Ceefax had it: the sport headlines, football on 302, cricket on 340.
+        function pg300(d, C) {
+          var rows = headlinePage(d, 'sport', title('G', 'B', ' Sport', C).concat(['']), C, 'Loading BBC Sport...');
+          rows.push(RULE('G', C));
+          rows.push('^WFootball^Y 302   ^WCricket^Y 340');
+          return { subs: [rows], fast: [['Football', 302], ['Cricket', 340], ['News', 101], ['Index', 100]] };
+        }
+
+        // 302 Football: the football headlines, then the scores and table (sub-page 2/2).
+        function pg302(d, C) {
+          var news = headlinePage(d, 'football', barSplit('G', 'B', ' Football', '1/2 ', C, true).concat(['']), C, 'Loading BBC Football...');
+          news.push(RULE('G', C));
+          news.push('^CScores and the table next >>');
+          return { subs: [news, footballScores(d, C)], fast: [['Sport', 300], ['Cricket', 340], ['Today', 500], ['Index', 100]] };
+        }
+
+        // 340 Cricket: BBC Sport's and Cricinfo's stories in one list, each story once.
+        function pg340(d, C) {
+          var rows = headlinePage(d, 'cricket', title('G', 'B', ' Cricket', C).concat(['']), C, 'Loading the cricket...');
+          rows.push(RULE('G', C));
+          rows.push('^CFrom BBC Sport and Cricinfo.');
+          return { subs: [rows], fast: [['Sport', 300], ['Football', 302], ['Today', 500], ['Index', 100]] };
         }
 
         function pg150(d, C) {
@@ -1034,12 +1151,12 @@
           return { subs: [rows], fast: [['Energy', 700], ['Logbook', 600], ['Weather', 400], ['Index', 100]] };
         }
 
-        function pg300(d, C) {
-          var rows = title('G', 'B', ' Football', C).concat(['']);
+        function footballScores(d, C) {
+          var rows = barSplit('G', 'B', ' Football', '2/2 ', C, true).concat(['']);
           var fb = d && d.football;
           if (!fb) {
             rows.push('^CFootball data unavailable.');
-            return { subs: [rows], fast: [['News', 101], ['Today', 500], ['Weather', 400], ['Index', 100]] };
+            return rows;
           }
           var recent = (fb.live && fb.live.length) ? fb.live : (fb.results || []);
           var tbl = (fb.table && fb.table.rows) || [];
@@ -1091,7 +1208,7 @@
               rows.push('^CNEXT^W ' + trunc((nfx.home_tla || nfx.home) + ' v ' + (nfx.away_tla || nfx.away), 20) + '^Y ' + padL(hhmmFromIso(nfx.utc), 7));
             }
           }
-          return { subs: [rows], fast: [['News', 101], ['Today', 500], ['Weather', 400], ['Index', 100]] };
+          return rows;
         }
 
         function pg400(d, C) {
@@ -1148,7 +1265,7 @@
           var tr = d && d.travel;
           if (!tr) {
             rows.push('^CTravel data unavailable.');
-            return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['News', 101], ['Index', 100]] };
+            return { subs: [rows], fast: [['Today', 500], ['Flights', 440], ['News', 101], ['Index', 100]] };
           }
           var sorted = (tr.tube || []).slice().sort(function (a, b) {
             return (a.level === 'good' ? 1 : 0) - (b.level === 'good' ? 1 : 0);
@@ -1232,7 +1349,108 @@
           } else if (tr.road_news && tr.road_news.length) {
             rows = rows.concat(bar('Y', 'B', ' ' + (tr.road_news[0].road || 'Road') + ': ' + clean(tr.road_news[0].summary || ''), C, false));
           }
-          return { subs: [rows], fast: [['Today', 500], ['Weather', 400], ['News', 101], ['Index', 100]] };
+          return { subs: [rows], fast: [['Today', 500], ['Flights', 440], ['News', 101], ['Index', 100]] };
+        }
+
+        // --- P440: Flights overhead ---------------------------------------------------
+        // Plain on purpose: a radar grid of character cells with the planes as numbers, and a table
+        // of the nearest. Nothing moves: it's drawn again when new positions come (the page polls
+        // every 10 s, and tells the flights provider to look more often while it's up).
+        var RADAR_W = 21, RADAR_H = 11; // cells (18 x 30 px each, so about square)
+        function compass(x, y) {
+          var a = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+          return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(a / 45) % 8];
+        }
+        function feet(ft) {
+          var s = String(Math.round(ft / 100) * 100);
+          return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'ft';
+        }
+        function climb(up) { return up > 300 ? '\u2191' : up < -300 ? '\u2193' : ' '; }
+        // One radar row of cells (chars and colours) as a line: a colour change takes the space before it
+        function cellsLine(ch, col) {
+          var out = '', cur = null;
+          for (var i = 0; i < ch.length; i++) {
+            if (ch[i] !== ' ' && col[i] !== cur) {
+              if (out.charAt(out.length - 1) === ' ') out = out.slice(0, -1);
+              out += '^' + col[i];
+              cur = col[i];
+            }
+            out += ch[i];
+          }
+          return out;
+        }
+        function radarRows(planes, R) {
+          var W = RADAR_W, H = RADAR_H, cx = (W - 1) / 2, cy = (H - 1) / 2;
+          var ch = [], col = [], y, x;
+          for (y = 0; y < H; y++) { ch.push([]); col.push([]); for (x = 0; x < W; x++) { ch[y].push(' '); col[y].push('B'); } }
+          var pxPerKm = Math.min(cx * 18, cy * 30) / R;
+          function put(kx, ky, c, colour) {
+            var gx = Math.round(cx + kx * pxPerKm / 18), gy = Math.round(cy - ky * pxPerKm / 30);
+            if (gx < 0 || gx >= W || gy < 0 || gy >= H) return false;
+            ch[gy][gx] = c; col[gy][gx] = colour;
+            return true;
+          }
+          for (var a = 0; a < 360; a += 5) { // the range ring, and one at half the range
+            var r = a * Math.PI / 180;
+            put(Math.sin(r) * R, Math.cos(r) * R, '\u00b7', 'B');
+            if (a % 15 === 0) put(Math.sin(r) * R / 2, Math.cos(r) * R / 2, '\u00b7', 'B');
+          }
+          ch[0][Math.round(cx)] = 'N'; col[0][Math.round(cx)] = 'W';
+          ch[H - 1][Math.round(cx)] = 'S'; col[H - 1][Math.round(cx)] = 'W';
+          ch[Math.round(cy)][0] = 'W'; col[Math.round(cy)][0] = 'W';
+          ch[Math.round(cy)][W - 1] = 'E'; col[Math.round(cy)][W - 1] = 'W';
+          ch[Math.round(cy)][Math.round(cx)] = '+'; col[Math.round(cy)][Math.round(cx)] = 'R';
+          for (var i = planes.length - 1; i >= 0; i--) put(planes[i].x, planes[i].y, String(i + 1), 'Y'); // (the nearest drawn last, on top)
+          var rows = [];
+          for (y = 0; y < H; y++) rows.push(cellsLine(ch[y], col[y]));
+          return rows;
+        }
+        function pg440(d, C) {
+          var f = d && d.flights;
+          var rows = title('C', 'B', ' Flights overhead', C);
+          if (!f) {
+            rows.push('');
+            rows.push('^W The flight radar is switched off');
+            rows.push('^W (flights: in config.yaml).');
+            return { subs: [rows], fast: [['Travel', 430], ['Weather', 400], ['News', 101], ['Index', 100]] };
+          }
+          var R = f.range_km || 12, P = f.planes || [];
+          var radar = radarRows(P, R);
+          var side = [];
+          var sw = C - RADAR_W - 3;
+          var n = P[0];
+          if (n) {
+            side.push('^CNEAREST');
+            side.push('^Y1 ^W' + trunc(n.cs, sw - 2));
+            if (n.from || n.to) side.push('^W' + trunc((n.from || '?') + ' > ' + (n.to || '?'), sw - 1));
+            side.push('^W' + feet(n.ft) + ' ' + climb(n.up));
+            side.push('^W' + n.km + 'km ' + compass(n.x, n.y));
+            side.push('^W' + n.kmh + 'km/h');
+            if (n.model) side.push('^G' + trunc(n.model, sw - 1));
+          } else {
+            side.push('^CNo planes');
+            side.push('^Cwithin ' + R + 'km');
+            side.push('^Cjust now.');
+          }
+          while (side.length < RADAR_H - 3) side.push('');
+          side.push('^Y1-9^W planes');
+          side.push('^R+^W ' + (f.centre === 'home' ? 'home' : 'central London'));
+          side.push('^B\u00b7^W ' + R + ' and ' + (R / 2) + ' km');
+          for (var y = 0; y < RADAR_H; y++) {
+            var left = ' ' + radar[y];
+            rows.push(left + repeat(' ', Math.max(1, RADAR_W + 2 - cpLen(left))) + (side[y] || ''));
+          }
+          rows.push('');
+          var rw = Math.max(8, C - 31);
+          rows.push('^C #  ' + padR('FLIGHT', 9) + padR('ROUTE', rw) + padL('HEIGHT', 9) + padL('KM', 7));
+          for (var i = 0; i < Math.min(P.length, 8); i++) {
+            var p = P[i];
+            var route = p.from || p.to ? (p.from || '?') + '>' + (p.to || '?') : (p.model || '');
+            rows.push('^Y' + padL(String(i + 1), 2) + '^W ' + padR(trunc(p.cs, 8), 9) + padR(trunc(route, rw - 1), rw) +
+              padL(feet(p.ft), 8) + climb(p.up) + padL(p.km + compass(p.x, p.y), 7));
+          }
+          if (!P.length) rows.push('^W  Nothing in range: try again later.');
+          return { subs: [rows], fast: [['Travel', 430], ['Weather', 400], ['News', 101], ['Index', 100]] };
         }
 
         function pg500(d, C) {
@@ -1411,7 +1629,234 @@
           rows = rows.concat(bar('M', 'W', ' Press REVEAL for the answers', C, false));
           rows.push('');
           rows.push('^CA new one every morning');
-          return { subs: [rows], fast: [['Today', 500], ['Football', 300], ['Weather', 400], ['Index', 100]] };
+          return { subs: [rows], fast: [['Quiz', 810], ['Sport', 300], ['Weather', 400], ['Index', 100]] };
+        }
+
+        // --- P810: MINDBLOX, a quiz with Pip --------------------------------------
+        // Four answers on the coloured buttons, three lives, easy questions first and harder ones as
+        // it goes. The questions (a fixed bank) come from /api/teletext/quiz (core/quiz.py). Every screen
+        // showing Teletext gets the remote's presses, so each plays the same game: a game's order is
+        // shuffled from the minute it started (the house's clock), the same on every screen.
+        var QUIZ_LIVES = 3, QUIZ_SECS = 25, QUIZ_SHOW_MS = 4000;
+        var POINTS = { easy: 10, medium: 20, hard: 30 };
+        var MBLOGO = bigWord('MINDBLOX');
+        // Pip: 16 x 18 pixels (8 cells x 6 rows), one face per mood (rows 7 and 8 are the mouth)
+        var PIP = ['.......##.......', '.......##.......', '........#.......', '..############..', '..#..........#..', '..#.##....##.#..',
+          '..#.##....##.#..', null, null, '..#..........#..', '..############..', '.....#....#.....', '...##########...', '...#.##..##.#...',
+          '...##########...', '....##....##....', '....##....##....', '...###....###...'];
+        var MOUTH = {
+          smile: ['..#..#....#..#..', '..#...####...#..'],
+          sad: ['..#...####...#..', '..#..#....#..#..'],
+          talk: ['..#...####...#..', '..#...####...#..'],
+          oh: ['..#....##....#..', '..#....##....#..'],
+          flat: ['..#..........#..', '..#...####...#..']
+        };
+        var PIP_COL = ['Y', 'C', 'C', 'C', 'M', 'M']; // antenna, head, body
+        function pipRows(mood) {
+          var px = PIP.slice();
+          var m = MOUTH[mood] || MOUTH.smile;
+          px[7] = m[0]; px[8] = m[1];
+          return mosaic(px);
+        }
+        var SAY = {
+          hello: ["Hello! I'm Pip. Fancy a quiz?", "Beep boop! Three lives. Ready?", "I've got questions. Have you got answers?", "Grab the remote and press red!"],
+          easy: ["Here's an easy one.", "A nice warm-up.", "You'll know this!", "Gently does it."],
+          medium: ["Getting harder now...", "Think carefully.", "Hmm, this one's trickier.", "Ooh, a good one."],
+          hard: ["Brain-buster time!", "Only quiz fans get this.", "Ooh, this is a tough one!", "My circuits are fizzing!"],
+          right: ["Correct! Bleep bleep!", "Yes! Well done!", "Spot on!", "Brilliant!", "You're on fire!"],
+          wrong: ["Oh no! Not that one.", "Bzzzt! Wrong.", "Ooh, so close.", "Unlucky!"],
+          late: ["Time's up!", "Too slow! Beep."],
+          over: ["Game over! Have another go?", "That's all your lives. Again?"],
+          won: ["You've beaten today's quiz!", "Every question! Amazing!"]
+        };
+        var quiz = { mode: 'title', qs: null, loading: false, order: [], i: 0, lives: 0, score: 0, picked: -1, ok: false,
+          until: 0, say: '', mood: 'smile', timer: null, best: false, n: 0 };
+        function quizSay(kind, n) { var a = SAY[kind]; return a[(n || 0) % a.length]; }
+        function quizBest() {
+          var b = {};
+          try { b = JSON.parse(localStorage.getItem('tt-quiz-best') || '{}'); } catch (e) {}
+          var day = nowDate().toDateString();
+          if (b.day !== day) { b.day = day; b.today = 0; }
+          return { day: day, today: b.today || 0, ever: b.ever || 0 };
+        }
+        function quizSaveBest(score) {
+          var b = quizBest(), beat = score > b.ever;
+          b.today = Math.max(b.today, score);
+          b.ever = Math.max(b.ever, score);
+          try { localStorage.setItem('tt-quiz-best', JSON.stringify(b)); } catch (e) {}
+          return beat && score > 0;
+        }
+        function quizLoad(then) {
+          if (quiz.loading) return;
+          quiz.loading = true;
+          fetch('/api/teletext/quiz', { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              quiz.loading = false;
+              quiz.qs = j.questions || [];
+              if (then) then();
+              render();
+            })
+            .catch(function () { quiz.loading = false; });
+        }
+        // A seeded shuffle: the same order on every screen that started this game in this minute
+        function seeded(arr, seed) {
+          var a = arr.slice(), x = seed % 2147483647 || 1;
+          for (var i = a.length - 1; i > 0; i--) {
+            x = (x * 16807) % 2147483647;
+            var j = x % (i + 1), t = a[i]; a[i] = a[j]; a[j] = t;
+          }
+          return a;
+        }
+        function quizStart() {
+          if (!quiz.qs || !quiz.qs.length) { quizLoad(quizStart); return; }
+          var seed = Math.floor(nowDate().getTime() / 60000);
+          var order = [];
+          ['easy', 'medium', 'hard'].forEach(function (lv, k) {
+            var ids = [];
+            for (var i = 0; i < quiz.qs.length; i++) if (quiz.qs[i].level === lv) ids.push(i);
+            order = order.concat(seeded(ids, seed + k));
+          });
+          quiz.order = order;
+          quiz.i = 0; quiz.lives = QUIZ_LIVES; quiz.score = 0; quiz.n++;
+          quizAsk();
+        }
+        function quizAsk() {
+          clearTimeout(quiz.timer);
+          if (quiz.i >= quiz.order.length) return quizEnd(true);
+          var q = quiz.qs[quiz.order[quiz.i]];
+          quiz.mode = 'ask';
+          quiz.picked = -1;
+          quiz.until = Date.now() + QUIZ_SECS * 1000;
+          quiz.say = quizSay(q.level, quiz.i + quiz.n);
+          quiz.mood = 'talk';
+          quiz.timer = setTimeout(function () { quizAnswer(-1); }, QUIZ_SECS * 1000);
+          render();
+        }
+        function quizAnswer(k) {
+          if (quiz.mode !== 'ask') return;
+          clearTimeout(quiz.timer);
+          var q = quiz.qs[quiz.order[quiz.i]];
+          quiz.mode = 'shown';
+          quiz.picked = k;
+          quiz.ok = k === q.right;
+          if (quiz.ok) {
+            quiz.score += POINTS[q.level] || 10;
+            quiz.say = quizSay('right', quiz.i + quiz.n);
+            quiz.mood = 'smile';
+          } else {
+            quiz.lives--;
+            quiz.say = k < 0 ? quizSay('late', quiz.i) : quizSay('wrong', quiz.i + quiz.n);
+            quiz.mood = quiz.lives ? 'oh' : 'sad';
+          }
+          render();
+          quiz.timer = setTimeout(function () {
+            quiz.i++;
+            if (quiz.lives <= 0) quizEnd(false);
+            else quizAsk();
+          }, QUIZ_SHOW_MS);
+        }
+        function quizEnd(won) {
+          clearTimeout(quiz.timer);
+          quiz.mode = 'over';
+          quiz.overAt = Date.now();
+          quiz.best = quizSaveBest(quiz.score);
+          quiz.say = quizSay(won ? 'won' : 'over', quiz.n);
+          quiz.mood = won || quiz.best ? 'smile' : 'flat';
+          render();
+        }
+        // A coloured button on P810: start a game, or answer
+        function quizKey(k) {
+          var f = FAST[k];
+          if (quiz.mode === 'ask') { quizAnswer(f); return true; }
+          if (quiz.mode === 'shown') return true; // (a moment to see the answer)
+          if (quiz.mode === 'over' && Date.now() - quiz.overAt < 4000) return true; // (still pressing: the score stays up)
+          if (f === 0) { quizStart(); return true; }
+          return false; // the other buttons go where their labels say
+        }
+        function quizLeave() {
+          clearTimeout(quiz.timer);
+          quiz.mode = 'title';
+        }
+        // Pip on the left, what Pip says in a white balloon beside him (up to 4 lines)
+        function pipWith(mood, text, C) {
+          var art = pipRows(mood);
+          var w = Math.min(32, C - 13);
+          var lines = wrap(text, w - 2, 4);
+          var top = Math.max(0, Math.floor((art.length - lines.length - 2) / 2));
+          var out = [];
+          for (var y = 0; y < art.length; y++) {
+            var li = y - top - 1;
+            var right = '';
+            if (y >= top && y <= top + lines.length + 1) {
+              var t = li >= 0 && li < lines.length ? lines[li] : '';
+              // (the tail: a corner of white pointing at Pip, on the balloon's first line)
+              right = '^W' + (li === 0 ? sextant(46) : ' ') + '^n^B' + padR(t, w - 2) + ' ^k';
+            }
+            out.push(' ^' + PIP_COL[y] + art[y] + ' ' + right);
+          }
+          return out;
+        }
+        function livesText() {
+          var t = '';
+          for (var i = 0; i < QUIZ_LIVES; i++) t += (i < quiz.lives ? '^R' : '^B') + '\u2665 ';
+          return t;
+        }
+        var ANS_BG = ['R', 'G', 'Y', 'C'], ANS_FG = ['W', 'B', 'B', 'B'];
+        function pg810(C) {
+          if (!quiz.qs && !quiz.loading) quizLoad();
+          var fast = [['Play', 810], ['Fun page', 800], ['Sport', 300], ['Index', 100]];
+          var rows = [];
+          if (quiz.mode === 'title' || quiz.mode === 'over') {
+            for (var l = 0; l < 3; l++) rows.push(centerRaw('^' + 'YCM'.charAt(l) + MBLOGO[l], C));
+            rows.push(centerRaw('^Wthe Teletext quiz with ^CPip', C));
+            rows.push('');
+            var said = quiz.mode === 'over' ? quiz.say : quizSay('hello', Math.floor(nowDate().getTime() / 8000));
+            rows = rows.concat(pipWith(quiz.mode === 'over' ? quiz.mood : (nowDate().getSeconds() % 4 < 2 ? 'smile' : 'talk'), said, C));
+            rows.push('');
+            var b = quizBest();
+            if (quiz.mode === 'over') {
+              rows = rows.concat(bar('B', 'Y', ' GAME OVER', C, true));
+              rows.push('^W You scored ^Y' + quiz.score + '^W in ' + quiz.i + (quiz.i === 1 ? ' question' : ' questions'));
+              rows.push(quiz.best ? '^G^F NEW BEST SCORE!' : '');
+            } else {
+              rows.push(RULE('B', C));
+              rows.push('^G Answer with the coloured buttons.');
+              rows.push('^G Three lives. It gets harder as you go!');
+              rows.push('^C Easy ^W10  ^CMedium ^W20  ^CHard ^W30 points');
+            }
+            rows.push('');
+            rows.push('^C Best today ^W' + padR(String(b.today), 6) + '^C Best ever ^W' + b.ever);
+            rows.push('');
+            rows = rows.concat(bar('R', 'W', quiz.mode === 'over' ? ' Press RED to play again' : ' Press RED to play', C, false));
+            return { subs: [rows], fast: fast };
+          }
+          var q = quiz.qs[quiz.order[quiz.i]];
+          var lv = q.level.toUpperCase();
+          rows = rows.concat(barSplit('B', 'W', ' Q' + (quiz.i + 1) + '  ' + lv + '  ' + (q.cat || '').toUpperCase(), 'SCORE ' + quiz.score + ' ', C, false));
+          rows.push(' ^WLIVES ' + livesText());
+          rows = rows.concat(pipWith(quiz.mood, quiz.say, C));
+          var ql = wrap(q.q, C - 2, 3);
+          for (var k = 0; k < 3; k++) rows.push(ql[k] ? '^W' + ql[k] : '');
+          rows.push('');
+          var shown = quiz.mode === 'shown';
+          for (var a = 0; a < 4; a++) {
+            var mark = '';
+            if (shown && a === q.right) mark = ' ^G\u2713';
+            else if (shown && a === quiz.picked) mark = ' ^R\u00d7';
+            var dim = shown && a !== q.right;
+            rows.push('^' + ANS_BG[a] + '^n^' + ANS_FG[a] + ' ' + 'ABCD'.charAt(a) + ' ^k' + (dim ? '^B' : (shown ? '^Y^F' : '^W')) + trunc(q.a[a], C - 9) + mark);
+            rows.push('');
+          }
+          if (quiz.mode === 'ask') {
+            var left = Math.max(0, Math.ceil((quiz.until - Date.now()) / 1000));
+            var full = C - 6;
+            var n = Math.round(full * left / QUIZ_SECS);
+            rows.push('^' + (left > 8 ? 'G' : left > 3 ? 'Y' : 'R') + repeat('\u2588', n) + repeat(' ', full - n) + '^W' + padL(String(left), 3));
+          } else {
+            rows.push(quiz.ok ? '^G^D +' + (POINTS[q.level] || 10) + ' POINTS' : '^R^D ' + (quiz.picked < 0 ? "TIME'S UP" : 'WRONG') + '^W - it was ' + 'ABCD'.charAt(q.right));
+          }
+          return { subs: [rows], fast: [['A', 810], ['B', 810], ['C', 810], ['D', 810]] };
         }
 
         // --- Control-code parser (parameterised by COLS) ----------------------
@@ -1559,7 +2004,7 @@
           $('rm-fit').textContent = state.wideMode ? 'Wide' : '40 col';
           $('rm-fit').className = 'rm-btn sm' + (state.wideMode ? ' on' : '');
           $('rm-crt').className = 'rm-btn sm' + (state.crt ? ' on' : '');
-          $('rm-note').textContent = state.failing > 2 ? 'No link to dashboard server.' : 'Live house data (' + state.cols + ' cols). Try 100, 200, 400 or 800.';
+          $('rm-note').textContent = state.failing > 2 ? 'No link to dashboard server.' : sendNote || 'Live house data (' + state.cols + ' cols). Try 100, 200, 400 or 800.';
         }
 
         // Fit the 25-row page to the screen with one even scale (letters keep Bedstead's own shape,
@@ -1600,6 +2045,8 @@
           function show() {
             clearInterval(huntTimer);
             if (LINKS[n]) {
+              if (state.page === 810 && n !== 810) quizLeave();
+              if (n === 440 && state.page !== 440) setTimeout(watchFlights, 0);
               state.page = n;
               pageAt = Date.now();
               state.entry = '';
@@ -1653,6 +2100,40 @@
           setTimeout(layout, 0);
         }
 
+        // --- The remote's buttons -------------------------------------------------
+        // act(): a button, here. button(): pressed here, and with ?send=1 (a phone, for a TV that's
+        // cast and takes no keys) on every screen showing Teletext too (POST /api/teletext/key).
+        var SEND = params.get('send') === '1';
+        var sendNote = '';  // on the remote (?send=1): what became of the last press
+        var FAST = { red: 0, green: 1, yellow: 2, cyan: 3 };
+        function act(k) {
+          if (/^[0-9]$/.test(k)) press(k);
+          else if (k === 'next') step(1);
+          else if (k === 'prev') step(-1);
+          else if (k === 'reveal') { state.reveal = !state.reveal; render(); }
+          else if (k === 'hold') { state.held = !state.held; render(); }
+          else if (k === 'index') go(100, false);
+          else if (FAST[k] !== undefined && state.page === 810 && quizKey(k)) { touchedAt = Date.now(); }
+          else if (FAST[k] !== undefined) go(state.page === 150 && FAST[k] === 0 ? (state.prev || 100) : LINKS[state.page][FAST[k]], false);
+        }
+        function button(k) {
+          act(k);
+          if (!SEND) return;
+          fetch('/api/teletext/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { sendNote = j.screens ? 'Sent to ' + j.screens + (j.screens === 1 ? ' screen' : ' screens') + ' showing Teletext.' : 'No TV is showing Teletext just now.'; $('rm-note').textContent = sendNote; })
+            .catch(function () { sendNote = "Couldn't reach the house."; $('rm-note').textContent = sendNote; });
+        }
+        if (SEND) $('rm-note').textContent = sendNote = 'Your presses go to the TVs showing Teletext too.';
+        else if (window.EventSource) {
+          // A phone's remote (?send=1) pressing this screen's buttons
+          var keysIn = new EventSource('/api/teletext/keys');
+          keysIn.onmessage = function (e) {
+            touchedAt = Date.now();
+            try { act(JSON.parse(e.data)); } catch (err) {}
+          };
+        }
+
         var digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '<', '0', '>'];
         var dgEl = $('rm-digits');
         for (var di = 0; di < digits.length; di++) {
@@ -1661,26 +2142,18 @@
             b.className = 'rm-btn';
             b.textContent = t;
             b.setAttribute('aria-label', t === '<' ? 'Previous page' : t === '>' ? 'Next page' : t);
-            b.onclick = function () {
-              if (t === '<') step(-1);
-              else if (t === '>') step(1);
-              else press(t);
-            };
+            b.onclick = function () { button(t === '<' ? 'prev' : t === '>' ? 'next' : t); };
             dgEl.appendChild(b);
           })(digits[di]);
         }
         var fastBtns = $('remote').querySelectorAll('button[data-f]');
         for (var fbi = 0; fbi < fastBtns.length; fbi++) {
-          fastBtns[fbi].onclick = function () {
-            var idx = parseInt(this.getAttribute('data-f'), 10);
-            var target = (state.page === 150 && idx === 0) ? (state.prev || 100) : LINKS[state.page][idx];
-            go(target, false);
-          };
+          fastBtns[fbi].onclick = function () { button(['red', 'green', 'yellow', 'cyan'][parseInt(this.getAttribute('data-f'), 10)]); };
         }
 
-        $('rm-index').onclick = function () { go(100, false); };
-        $('rm-reveal').onclick = function () { state.reveal = !state.reveal; render(); };
-        $('rm-hold').onclick = function () { state.held = !state.held; render(); };
+        $('rm-index').onclick = function () { button('index'); };
+        $('rm-reveal').onclick = function () { button('reveal'); };
+        $('rm-hold').onclick = function () { button('hold'); };
         $('rm-fit').onclick = function () { state.wideMode = !state.wideMode; layout(); render(); };
         $('rm-crt').onclick = function () { state.crt = !state.crt; render(); };
         $('rm-close').onclick = toggleRemote;
@@ -1696,29 +2169,30 @@
 
         document.addEventListener('keydown', function (e) {
           var k = e.key || '';
-          if (k >= '0' && k <= '9') press(k);
-          else if (k === 'ArrowRight') step(1);
-          else if (k === 'ArrowLeft') step(-1);
+          if (k >= '0' && k <= '9') button(k);
+          else if (k === 'ArrowRight') button('next');
+          else if (k === 'ArrowLeft') button('prev');
           else if (k === 'ArrowDown' || k === 'PageDown') { state.sub++; render(); }
           else if (k === 'ArrowUp' || k === 'PageUp') { state.sub = Math.max(0, state.sub - 1); render(); }
-          else if (k === 'h' || k === 'H' || k === ' ') { e.preventDefault(); state.held = !state.held; render(); }
-          else if (k === 'v' || k === 'V') { state.reveal = !state.reveal; render(); }
-          else if (k === 'i' || k === 'I' || k === 'Home') go(100, false);
+          else if (k === 'h' || k === 'H' || k === ' ') { e.preventDefault(); button('hold'); }
+          else if (k === 'v' || k === 'V') button('reveal');
+          else if (k === 'i' || k === 'I' || k === 'Home') button('index');
           else if (k === 'm' || k === 'M') toggleRemote();
           else if (k === 'f' || k === 'F') { state.wideMode = !state.wideMode; layout(); render(); }
           else if (k === 's' || k === 'S') { state.crt = !state.crt; render(); }
           else if (k === 'Escape') { state.remoteOpen = false; render(); layout(); }
-          else if (k === 'r' || k === 'R' || k === 'F1') { e.preventDefault(); go(state.page === 150 ? (state.prev || 100) : LINKS[state.page][0], false); }
-          else if (k === 'g' || k === 'G' || k === 'F2') { e.preventDefault(); go(LINKS[state.page][1], false); }
-          else if (k === 'y' || k === 'Y' || k === 'F3') { e.preventDefault(); go(LINKS[state.page][2], false); }
-          else if (k === 'c' || k === 'C' || k === 'F4') { e.preventDefault(); go(LINKS[state.page][3], false); }
+          else if (k === 'r' || k === 'R' || k === 'F1') { e.preventDefault(); button('red'); }
+          else if (k === 'g' || k === 'G' || k === 'F2') { e.preventDefault(); button('green'); }
+          else if (k === 'y' || k === 'Y' || k === 'F3') { e.preventDefault(); button('yellow'); }
+          else if (k === 'c' || k === 'C' || k === 'F4') { e.preventDefault(); button('cyan'); }
         });
 
         if (BACK) {
           var rb = $('rm-back');
           rb.href = BACK;
           rb.style.display = 'block';
-          setInterval(function () {
+          // (sent by the kitchen's rotation, ?view=1: that says when to go, view.js)
+          if (!/[?&]view=1\b/.test(location.search)) setInterval(function () {
             if (Date.now() - touchedAt > BACK_MIN * 60000) window.location.href = BACK;
           }, 30000);
         }
@@ -1752,11 +2226,19 @@
         }
 
         setInterval(render, 1000);
+        loadHolidays();
+        setInterval(loadHolidays, 10 * 60000);
+        // On P440, the flights provider looks every few seconds rather than every 2 minutes
+        function watchFlights() { if (state.page === 440) fetch('/api/flights/watch', { method: 'POST' }).catch(function () {}); }
+        setInterval(watchFlights, 60000);
         setInterval(function () {
           var now = Date.now(), i = ORDER.indexOf(state.page);
           if (!CYCLE || state.held || state.remoteOpen || state.entry || i < 0) return;
+          if (state.page === 810 && quiz.mode !== 'title') return; // (a game on: it stays)
           if (now - touchedAt < CYCLE_PAUSE_MS || now - pageAt < CYCLE_MS) return;
-          go(ORDER[(i + 1) % ORDER.length], false, true);
+          var nx = (i + 1) % ORDER.length;
+          if (ORDER[nx] === 440 && !(state.data && state.data.flights && state.data.flights.planes && state.data.flights.planes.length)) nx = (nx + 1) % ORDER.length; // (no planes: skipped)
+          go(ORDER[nx], false, true);
         }, 1000);
         setInterval(function () {
           if (!state.held) { state.sub++; render(); }
@@ -1770,8 +2252,29 @@
         render();
         setTimeout(layout, 200);
         poll();
-        setInterval(poll, POLL_MS);
+        // Every 10 s; in demo mode (filming) every 3 s, so a simulated doorbell takes over promptly.
+        (function tick() { setTimeout(function () { poll(); tick(); }, state.data && state.data.demo ? 3000 : POLL_MS); })();
+      })();
+      // A Premier League or Champions League match on: the office TV (a Chromecast) and the dining
+      // room's LG switch to the sports news, which comes back here after (core/ssn_goals.py; as the
+      // main dashboard does, once per spell of matches, so one sent back by hand stays back)
+      (function () {
+        if (!/Silk|\bKF[A-Z]{2,}|Web0S|webOS|CrKey/.test(navigator.userAgent) || /[?&]no_ssn/.test(location.search)) return;
+        function look() {
+          fetch('/api/ssn/match', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
+            var done = null;
+            try { done = localStorage.getItem('ssn-match-done'); } catch (e) { /* none */ }
+            if (!m.live || String(m.since) === done) return;
+            // (the kitchen's rotation keeps it on the sports news for a match itself: view.js)
+            try { if (localStorage.getItem('view-rotates') === '1') return; } catch (e) { /* none */ }
+            try { localStorage.setItem('ssn-match-done', String(m.since)); } catch (e) { /* none */ }
+            location.assign('/ssn?match=1&back=' + location.pathname);
+          }).catch(function () {});
+        }
+        setTimeout(look, 20000);
+        setInterval(look, 60000);
       })();
     </script>
+    <script src="/view.js"></script>
   </body>
 </html>

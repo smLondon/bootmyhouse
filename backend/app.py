@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 
 from .core import admin as admin_api
-from .core import bedside, car, demo, kidsroom, logbook, mcp, office, phone, stats, stream, system, teletext
+from .core import bedside, boilercam, car, demo, holidays, kidsroom, logbook, mcp, office, phone, quiz, ssn, stats, stream, system, teletext, views
 from .core.admin import admin
 from .core.config import DATA_DIR, ROOT, load_config
 from .core.events import EventBus
@@ -54,9 +54,14 @@ app.include_router(kidsroom.router)
 app.include_router(office.router)
 app.include_router(mcp.router)
 app.include_router(car.router)
+app.include_router(boilercam.router)
 app.include_router(stream.router)
 app.include_router(teletext.router)
+app.include_router(ssn.router)
+app.include_router(quiz.router)
 app.include_router(demo.router)
+app.include_router(views.router)
+app.include_router(holidays.router)
 
 
 @app.middleware("http")

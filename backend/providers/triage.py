@@ -7,6 +7,10 @@ It reads:
   hand, the rain sensor wet with no rain
 - energy/rain.jsonl: rain spells (blips of a minute, spells too long to be rain)
 - energy/appliances.jsonl: dishwasher and washing machine runs (time, kWh, tablets)
+- the Pi itself (_system_facts, 2 Jan 2027: the user asked to be told rather than remember):
+  a reboot needed after an update, no system updates installed for a month, automatic
+  security updates off, a firmware (bootloader) update waiting, and the nightly backups
+  (~/.local/state/backup.log: a copy with no success for 36 hours, or only on a retry)
 - the health log (energy/health.jsonl, core/health.py), which this provider also
   writes, every 5 minutes: device alerts starting and ending (flapping), humidity
   moves (steam spikes), hourly batteries and signal; plus Zigbee devices dropping
@@ -26,11 +30,17 @@ Config:
 
 from __future__ import annotations
 
+import asyncio
+import glob
+import gzip
 import json
 import logging
+import os
 import re
 import statistics
+import subprocess
 import time
+from pathlib import Path
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -60,7 +70,8 @@ SKIP_ALERTS = ("done:", "alarm", "presence-off")  # not device health
 SYSTEM = """\
 You look after a family home's smart devices: motion and temperature \
 sensors, smart plugs and lamps, buttons, a rain sensor, an IR blaster that \
-switches a TV, a dishwasher and a washing machine.
+switches a TV, a dishwasher and a washing machine; and the Raspberry Pi \
+that runs it all (its system updates, firmware and nightly backups).
 
 Code has looked over the last {days} days of the house's logs and found the \
 facts below, each with an id (F1, F2...). The facts and their numbers are \
@@ -71,7 +82,8 @@ Write:
 2. recommendations: at most six, most useful first. Each says plainly what \
 to check or change, and why, in under 140 characters. Practical things: \
 replace a battery, move a sensor or a plug nearer the hub, aim the IR \
-blaster at the TV, clean the rain sensor, change a setting. Give each the \
+blaster at the TV, clean the rain sensor, change a setting, install the \
+Pi's updates and reboot it. Give each the \
 ids of the facts it's about (merge facts about the same device into one) \
 and a priority: high (something has stopped working, or soon will), medium \
 (worth doing this week), low (a tweak).
@@ -127,6 +139,98 @@ def _pct(a: float, b: float) -> int:
     return round((a - b) / b * 100) if b else 0
 
 
+# --- the Pi itself ----------------------------------------------------------------------
+
+UPDATES_STALE_DAYS = 30  # no system updates installed for this long: say so
+BACKUP_STALE_H = 36  # a backup copy with no success for this long
+BACKUP_LOG = Path.home() / ".local/state/backup.log"
+
+
+def _last_upgrade() -> float | None:
+    """When a package was last upgraded (dpkg's logs, which anyone can read), else when dpkg's
+    list of packages last changed."""
+    last = None
+    for path in sorted(glob.glob("/var/log/dpkg.log*")):
+        try:
+            opener = gzip.open if path.endswith(".gz") else open
+            with opener(path, "rt", errors="replace") as f:
+                for line in f:
+                    if " upgrade " in line:
+                        t = datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S").timestamp()
+                        last = t if last is None or t > last else last
+        except (OSError, ValueError):
+            continue
+    if last is None and os.path.exists("/var/lib/dpkg/status"):
+        last = os.path.getmtime("/var/lib/dpkg/status")
+    return last
+
+
+def _run(cmd: list[str], timeout: int = 60) -> tuple[int, str] | None:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _backups(text: str, since: float) -> dict[str, dict[str, Any]]:
+    """Each backup copy's last success and its failed tries since `since`, from backup.sh's log
+    ("== 2027-01-02 03:30:04 backup to Google Drive (try 1 of 3)", "== ... done", "== ... failed")."""
+    out: dict[str, dict[str, Any]] = {}
+    started: dict[str, float] = {}
+    for line in text.splitlines():
+        m = re.match(r"== (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.+) \(try \d+ of \d+\)$", line)
+        if m:
+            name = m[2]
+            started[name] = datetime.strptime(m[1], "%Y-%m-%d %H:%M:%S").timestamp()
+            out.setdefault(name, {"last_done": None, "failed": 0})
+            out[name]["last_try"] = started[name]
+            continue
+        m = re.match(r"== (.+?) (done|failed)", line)
+        if m and m[1] in started:
+            b = out[m[1]]
+            if m[2] == "done":
+                b["last_done"] = started[m[1]]
+            elif started[m[1]] >= since:
+                b["failed"] += 1
+    return out
+
+
+def _system_facts(now: float, days: int) -> dict[str, Any]:
+    """What the checks below need to know about the Pi, read without root. (Each part on its own:
+    one that can't be read is left out, not a failure.)"""
+    info: dict[str, Any] = {}
+    info["reboot"] = os.path.exists("/var/run/reboot-required")
+    try:
+        info["reboot_pkgs"] = Path("/var/run/reboot-required.pkgs").read_text().split()
+    except OSError:
+        info["reboot_pkgs"] = []
+    info["last_upgrade"] = _last_upgrade()
+    auto = ""
+    for path in glob.glob("/etc/apt/apt.conf.d/*"):
+        try:
+            auto += Path(path).read_text(errors="replace")
+        except OSError:
+            pass
+    info["auto_updates"] = bool(re.search(r'APT::Periodic::Unattended-Upgrade\s+"[1-9]', auto)) and os.path.exists("/usr/bin/unattended-upgrade")
+    lists = glob.glob("/var/lib/apt/lists/*InRelease")
+    info["lists_age_days"] = (now - max(os.path.getmtime(p) for p in lists)) / 86400 if lists else None
+    # What's waiting, where apt's lists are recent enough to say (they're refreshed once automatic updates are on)
+    if info["lists_age_days"] is not None and info["lists_age_days"] <= 3:
+        r = _run(["apt", "list", "--upgradable"])
+        if r:
+            info["pending"] = sum(1 for l in r[1].splitlines() if "[upgradable from" in l)
+    if os.path.exists("/usr/bin/rpi-eeprom-update"):
+        r = _run(["rpi-eeprom-update"], 30)
+        if r:
+            info["eeprom"] = "UPDATE AVAILABLE" in r[1]
+    try:
+        info["backups"] = _backups(BACKUP_LOG.read_text(errors="replace")[-400_000:], now - days * 86400)
+    except OSError:
+        info["backups"] = None
+    return info
+
+
 # --- finding the patterns ------------------------------------------------------------
 
 
@@ -150,6 +254,40 @@ class Finder:
 
     def hhmm(self, t: float) -> str:
         return datetime.fromtimestamp(t, self.tz).strftime("%H:%M")
+
+    # The Pi itself ----------------------------------------------------------
+
+    def system(self, info: dict[str, Any] | None) -> None:
+        if not info:
+            return
+        if info.get("reboot"):
+            pkgs = info.get("reboot_pkgs") or []
+            self.add("the Pi", "medium", "Reboot", "The Pi needs a reboot to finish installing updates"
+                     + (f" ({', '.join(pkgs[:4])}{'...' if len(pkgs) > 4 else ''})" if pkgs else "") + ".")
+        last = info.get("last_upgrade")
+        if last and self.now - last > UPDATES_STALE_DAYS * 86400:
+            n = int((self.now - last) // 86400)
+            self.add("the Pi", "high" if n > 2 * UPDATES_STALE_DAYS else "medium", "System updates",
+                     f"No system updates have been installed on the Pi for {n} days (last on {self.when(last)}).")
+        if info.get("pending"):
+            self.add("the Pi", "medium" if info["pending"] >= 10 else "low", "System updates",
+                     f"{info['pending']} system updates are waiting to be installed on the Pi.")
+        if info.get("auto_updates") is False:
+            self.add("the Pi", "low", "Automatic updates", "Automatic security updates are off on the Pi (unattended-upgrades).")
+        if info.get("eeprom"):
+            self.add("the Pi", "low", "Firmware", "A firmware (bootloader) update is waiting for the Pi: sudo rpi-eeprom-update -a, then a reboot.")
+        for name, b in (info.get("backups") or {}).items():
+            if (b.get("last_try") or 0) < self.start:  # (a copy no longer made: an older script's name)
+                continue
+            subject = name[:1].upper() + name[1:]
+            done = b.get("last_done")
+            if not done or self.now - done > BACKUP_STALE_H * 3600:
+                self.add("backups", "high", subject,
+                         f"The {name} hasn't succeeded " + (f"since {self.when(done)}." if done else "in the log at all."))
+            if b.get("failed"):
+                times = "once" if b["failed"] == 1 else "twice" if b["failed"] == 2 else f"{b['failed']} times"
+                self.add("backups", "low", subject,
+                         f"The {name} failed and needed another try {times} in the last {self.days} days (it got through in the end).")
 
     # The logbook ------------------------------------------------------------
 
@@ -375,7 +513,8 @@ class Finder:
                          f"{room} TV: the IR power button didn't switch it {action} {miss} of {len(oks)} times (the blaster's aim, or something in the way)")
 
 
-def find(tz: ZoneInfo, now: float, days: int, sensors: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def find(tz: ZoneInfo, now: float, days: int, sensors: dict[str, str] | None = None,
+         system: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     f = Finder(tz, now, days, sensors)
     logbook = _jsonl(ENERGY / "logbook.jsonl", now - 32 * 86400)
     rows = health.read(now - days * 86400 - SPIKE_MINUTES * 60)
@@ -384,6 +523,7 @@ def find(tz: ZoneInfo, now: float, days: int, sensors: dict[str, str] | None = N
         (f.rain, _jsonl(ENERGY / "rain.jsonl", now - days * 86400, "start")),
         (f.appliances, _jsonl(ENERGY / "appliances.jsonl", now - 8 * 7 * 86400, "start")),
         (f.alerts, rows), (f.zigbee, rows), (f.batteries, rows), (f.humidity, rows), (f.ir, rows),
+        (f.system, system),
     ):
         try:
             step(arg)
@@ -477,7 +617,12 @@ class Triage(Provider):
             s = r.get("sensor") or r.get("sensors")
             if s:
                 sensors[r["name"]] = s if isinstance(s, str) else ", ".join(s)
-        findings = find(self.tz, now, days, sensors)
+        try:
+            system = await asyncio.to_thread(_system_facts, now, days)
+        except Exception as e:
+            log.warning("triage: the Pi's own checks failed: %s", e)
+            system = None
+        findings = find(self.tz, now, days, sensors, system)
         out: dict[str, Any] = {
             "date": datetime.fromtimestamp(now, self.tz).date().isoformat(),
             "at": now,

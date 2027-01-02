@@ -142,7 +142,17 @@
     reportState();
   });
 
+  /** A tap or typing on a screen that's used by touch (the loft's): it stays up another minute. */
+  function touched() {
+    if (!def?.interactive || interrupts.current || paused) return;
+    picked = true;
+    schedule();
+  }
+
   function onKey(e: KeyboardEvent) {
+    // Typing in a box on a screen (a new thing for the loft): not the rotation's keys.
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return touched();
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === ' ') {
@@ -183,7 +193,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<main>
+<main onpointerdown={touched}>
   {#key active}
     <section class="stage" transition:fade={{ duration: transitionMs }}>
       {#if !def}

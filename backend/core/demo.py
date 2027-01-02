@@ -99,6 +99,7 @@ def set_on(value: bool, hub: Any) -> dict[str, Any]:
     if was and not value:
         from . import stream
         stream.purge_demo()
+        _rings.clear()
     from . import car
     car._cache["body"] = None
     if was != value:
@@ -337,8 +338,14 @@ def briefing(d: dict[str, Any]) -> dict[str, Any]:
     return {**d, "last": {**last, "text": words}, "preview": None}
 
 
+_rings: list[dict[str, Any]] = []  # the simulated rings (POST /doorbell), newest first, till demo mode ends
+
+
 def ring(d: dict[str, Any]) -> dict[str, Any]:
-    return {**d, "doorbells": [{**b, "image": None} for b in d.get("doorbells") or []]}
+    bells = [{**b, "image": None} for b in d.get("doorbells") or []]
+    if bells and _rings:  # in the first doorbell's history, so Teletext (which watches it) takes over too
+        bells[0] = {**bells[0], "events": _rings + list(bells[0].get("events") or [])}
+    return {**d, "doorbells": bells}
 
 
 FAKES = {
@@ -503,6 +510,8 @@ def doorbell(body: Ring, request: Request):
         raise HTTPException(404, "The Ring provider isn't enabled")
     bell = next(iter(((request.app.state.hub.get("ring") or {}).get("data") or {}).get("doorbells") or []), {})
     r.alert(body.kind, bell.get("name") or "Front Door")
+    _rings.insert(0, {"kind": body.kind, "at": time.time(), "demo": True})
+    del _rings[8:]
     stream.add("DOOR", "The doorbell rang" if body.kind == "ding" else "Someone at the front door", "warn" if body.kind == "ding" else "info", demo=True)
     car._cache["body"] = None
     return {"ok": True}

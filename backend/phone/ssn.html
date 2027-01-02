@@ -1,0 +1,1625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sports News</title>
+    <!-- The sports-news dashboard (backend/core/ssn.py): a studio (the presenters with speech
+         bubbles, or a muted video), a panel of cards down the right, a headline bar, and a strip
+         with the clock and a scrolling ticker. Laid out at 1920x1080 and scaled to the screen. -->
+    <style>
+      :root {
+        --blue: #1530d8;
+        --blue2: #0b1d8c;
+        --navy: #0a1550;
+        --red: #e4032e;
+        --ink: #13204f;
+      }
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
+      #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; }
+
+      /* --- the studio --- */
+      #studio { position: absolute; left: 0; top: 0; width: 1500px; height: 900px; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, #2a46e0 0%, #0b1d8c 55%, #050c3d 100%); }
+      #set { position: absolute; top: 0; right: 0; bottom: 0; left: 0; transition: opacity .8s; }
+      #photo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 40%; animation: drift 40s ease-in-out infinite alternate; }
+      @keyframes drift { from { transform: scale(1.0); } to { transform: scale(1.06) translateX(-12px); } }
+      #video { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity .8s; background: #000; }
+      #video.on { opacity: 1; }
+      #video iframe, #player { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+      #vtag { position: absolute; left: 36px; top: 30px; display: none; align-items: stretch; font-weight: 700; font-size: 26px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+      #video.on #vtag { display: flex; }
+      #vtag b { background: var(--red); color: #fff; padding: 8px 14px; letter-spacing: 1px; }
+      #vtag span { background: rgba(255,255,255,.95); padding: 8px 16px; max-width: 1100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #vtag i { display: none; font-style: normal; background: #0b1a6e; color: #fff; padding: 8px 14px; letter-spacing: 1px; }
+      #vtag i.on { display: block; }
+      /* the QR code to open the video on a phone (not the weather's: it's shown whole), and when it
+         was published, discreetly (the user, 2 Jan 2027) */
+      #vqr { position: absolute; right: 30px; bottom: 30px; display: none; flex-direction: column; align-items: center; background: #fff; padding: 10px 10px 6px; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+      #vqr img { width: 150px; height: 150px; display: block; }
+      #vqr span { font-size: 17px; font-weight: 700; color: var(--navy); margin-top: 4px; letter-spacing: .3px; }
+      #video.on #vqr.on { display: flex; }
+      #vdate { position: absolute; left: 30px; bottom: 30px; display: none; font-size: 19px; color: rgba(255,255,255,.85); background: rgba(0,0,0,.45); padding: 5px 12px; border-radius: 3px; }
+      #video.on #vdate.on { display: block; }
+
+      /* an advert break (sports_news.ad in config.yaml; its logo and font in data/ssn/ad/, served by
+         /ssn/ad/...): the studio's picture (the side panel and the bars stay: the user, 2 Jan 2027),
+         slides that wipe in one after another, words rising in */
+      @font-face { font-family: 'AdFont'; src: url('/ssn/ad/bricolage.woff2') format('woff2'); font-weight: 200 800; }
+      #ad { position: absolute; left: 0; top: 0; width: 1500px; height: 900px; z-index: 50; display: none; background: #181818; overflow: hidden;
+        font-family: 'AdFont', 'Segoe UI', Arial, sans-serif; }
+      #ad.on { display: block; }
+      #ad .sl { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 110px 130px; clip-path: inset(0 100% 0 0); }
+      #ad .sl.in { animation: wipe .7s cubic-bezier(.7,0,.2,1) forwards; }
+      @keyframes wipe { to { clip-path: inset(0 0 0 0); } }
+      #ad .sl.chocolate { background: #3f0212; color: #f3f1ec; }
+      #ad .sl.orange { background: #e06440; color: #f3f1ec; }
+      #ad .sl.cream { background: #f3f1ec; color: #3f0212; }
+      #ad .sl.charcoal { background: #181818; color: #f3f1ec; }
+      #ad .ln { display: block; opacity: 0; transform: translateY(60px); }
+      #ad .sl.in .ln { animation: rise .8s cubic-bezier(.2,.8,.2,1) forwards; }
+      @keyframes rise { to { opacity: 1; transform: none; } }
+      #ad .big { font-size: 120px; font-weight: 800; line-height: 1.02; letter-spacing: -2px; }
+      #ad .large { font-size: 90px; font-weight: 800; line-height: 1.04; letter-spacing: -1.5px; }
+      #ad .mid { font-size: 70px; font-weight: 800; line-height: 1.08; letter-spacing: -1px; }
+      #ad .sub { font-size: 48px; font-weight: 700; line-height: 1.2; margin-top: 32px; }
+      #ad .sub.lead { margin: 0 0 24px; }
+      #ad .small { font-size: 40px; font-weight: 400; line-height: 1.3; margin-top: 22px; }
+      #ad .hl { color: #e06440; }
+      #ad .sl.orange .hl { color: #3f0212; } /* (their Instagram posts: the second half in chocolate on orange) */
+      #ad .corner { position: absolute; right: 90px; bottom: 76px; width: 240px; opacity: 0; }
+      #ad .sl.in .corner { animation: rise .8s 1.2s forwards; }
+      #ad .sl.end { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0; }
+      #ad .end .logo { width: 720px; opacity: 0; transform: scale(.82); }
+      #ad .sl.in .logo { animation: grow 1.4s .5s cubic-bezier(.2,.8,.2,1) forwards; }
+      @keyframes grow { to { opacity: 1; transform: none; } }
+      #ad .end .small { margin-top: 56px; }
+      #ad .handle { display: flex; align-items: center; gap: 18px; font-size: 45px; font-weight: 700; margin-top: 28px; }
+      #ad .handle svg { width: 48px; height: 48px; }
+      #ad .tag { position: absolute; right: 30px; top: 26px; font: 700 20px/1 Arial, sans-serif; letter-spacing: 2px; color: #f3f1ec; opacity: .7; text-transform: uppercase; }
+      #ad .tag.dk { color: #3f0212; }
+
+
+      /* the graphics (2 Jan 2027, the user's asks): "What's on this week" from the family calendar,
+         football fixtures then results, and the cricket scorecard; in the studio's picture */
+      #gfx { position: absolute; left: 0; top: 0; width: 1500px; height: 900px; z-index: 40; display: none; overflow: hidden;
+        background: radial-gradient(ellipse at 50% 120%, #1a7a35 0%, #0d4a22 30%, transparent 55%), linear-gradient(180deg, #050c3d 0%, #0b1d8c 55%, #10328f 100%); }
+      #gfx.on { display: block; animation: gin .5s ease-out; }
+      @keyframes gin { from { opacity: 0; } to { opacity: 1; } }
+      #gfx .pg { position: absolute; top: 0; right: 0; bottom: 0; left: 0; animation: gin .5s ease-out; }
+      #gfx .brand { display: inline-flex; align-items: center; gap: 4px; }
+      #gfx .brand .a { font-size: 30px; font-weight: 800; letter-spacing: -1px; background: linear-gradient(180deg, #2f6bff, #0b1d8c 60%, #e4032e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      #gfx .brand .b { font-size: 23px; font-weight: 700; color: #fff; background: var(--red); padding: 0 6px 2px; border-radius: 3px; }
+      #gfx .brand .c { font-size: 23px; font-weight: 600; color: var(--blue2); }
+      #gfx .brand.lt .a { background: none; color: #fff; -webkit-background-clip: initial; background-clip: initial; }
+      #gfx .brand.lt .c { color: #fff; }
+      /* the week: five tall cards */
+      .wk { position: absolute; left: 40px; right: 40px; top: 60px; bottom: 50px; display: flex; gap: 22px; }
+      .wk .wc { flex: 1; display: flex; flex-direction: column; background: #f4f6fb; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+        opacity: 0; transform: translateY(40px); animation: rise2 .6s cubic-bezier(.2,.8,.2,1) forwards; }
+      @keyframes rise2 { to { opacity: 1; transform: none; } }
+      .wk .hd { padding: 16px 18px 8px; }
+      .wk .hd b { display: block; font-size: 34px; font-weight: 800; color: var(--navy); line-height: 1.05; }
+      .wk .hd span { font-size: 21px; color: #4a5680; font-weight: 600; }
+      .wk .face { height: 250px; background: #0b1d8c center 20% / cover no-repeat; position: relative; }
+      .wk .face::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--red); }
+      .wk .band { height: 250px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 96px; font-weight: 800; letter-spacing: -3px;
+        background-image: repeating-linear-gradient(120deg, rgba(255,255,255,.08) 0 6px, transparent 6px 14px); text-shadow: 0 4px 14px rgba(0,0,0,.35); }
+      .wk .evs { flex: 1; padding: 14px 18px 0; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+      .wk .ev { font-size: 25px; line-height: 1.18; color: var(--ink); font-weight: 700;
+        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      .wk .ev i { display: block; font-style: normal; font-size: 21px; font-weight: 800; color: var(--red); letter-spacing: .3px; }
+      .wk .more { font-size: 20px; color: #4a5680; font-weight: 700; }
+      .wk .ft { padding: 12px 18px 14px; }
+      .gt { position: absolute; left: 44px; top: 14px; font-size: 30px; font-weight: 800; color: #fff; letter-spacing: .5px; text-shadow: 0 3px 10px rgba(0,0,0,.5); }
+      /* football: the fixtures / results board */
+      .fb { position: absolute; left: 110px; right: 110px; top: 40px; bottom: 40px; padding: 46px 56px;
+        background: linear-gradient(115deg, rgba(255,255,255,.06) 0 30%, transparent 30% 55%, rgba(255,255,255,.05) 55% 70%, transparent 70%), linear-gradient(180deg, #2050e8, #0f2fb8);
+        box-shadow: 0 14px 40px rgba(0,0,0,.5); color: #fff; }
+      .fb h2 { margin: 0 0 22px; font-size: 48px; font-weight: 800; line-height: 1.08; letter-spacing: -1px; }
+      .fb .tag { position: absolute; right: 56px; top: 52px; }
+      .fb .row { display: flex; align-items: center; height: 46px; border-bottom: 1px solid rgba(255,255,255,.18); font-size: 28px;
+        opacity: 0; animation: gin .4s forwards; }
+      .fb .row .w { width: 270px; color: #dfe6ff; }
+      .fb .row .h { flex: 1; text-align: right; padding-right: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .fb .row .v { width: 96px; text-align: center; background: #eef2ff; color: var(--navy); font-weight: 700; height: 42px; line-height: 42px; }
+      .fb .row .a { flex: 1; padding-left: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .fb .row .c { width: 60px; text-align: right; font-size: 20px; color: #b8c6ff; font-weight: 700; }
+      /* cricket: the scorecard */
+      .sc { position: absolute; left: 160px; right: 160px; top: 30px; bottom: 30px; background: linear-gradient(180deg, #1d62c9, #1550b0); color: #fff; box-shadow: 0 14px 40px rgba(0,0,0,.5);
+        display: flex; flex-direction: column; }
+      .sc .top { padding: 22px 34px 14px; background: linear-gradient(180deg, #0b2a7a, #123e9c); }
+      .sc .top b { font-size: 50px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+      .sc .top span { display: block; font-size: 22px; color: #cfe0ff; margin-top: 2px; }
+      .sc table { width: 100%; border-collapse: collapse; font-size: 27px; }
+      .sc th { font-size: 17px; font-weight: 600; color: #cfe0ff; text-align: right; padding: 6px 30px 2px 0; }
+      .sc td { padding: 0 30px 0 34px; height: 43px; border-bottom: 1px solid rgba(255,255,255,.14); }
+      .sc td.n { width: 34%; font-weight: 600; } .sc td.n b { font-weight: 800; }
+      .sc td.r, .sc td.b { text-align: right; width: 90px; padding-left: 0; font-weight: 700; }
+      .sc td.hw { color: #dce8ff; }
+      .sc tr.in td { background: #fff; color: var(--navy); } .sc tr.in td.hw { color: var(--navy); }
+      .sc tr.yet td { color: #cfe0ff; }
+      .sc .foot { margin-top: auto; display: flex; align-items: center; gap: 60px; padding: 14px 34px; background: rgba(0,0,0,.18); font-size: 26px; }
+      .sc .foot .t { margin-left: auto; font-size: 30px; } .sc .foot .t b { font-size: 48px; font-weight: 800; margin-left: 22px; }
+      .sc .top { position: relative; } .sc .bl { position: absolute; right: 30px; top: 26px; }
+
+      /* a goal: the reporter at the ground (core/ssn_goals.py) */
+      #ground { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity .6s; background: #04081f; }
+      #ground.on { opacity: 1; }
+      #gphoto { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; display: none; transform-origin: 50% 40%; animation: drift 30s ease-in-out infinite alternate; }
+      /* no photo: a floodlit ground */
+      #gfake { position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+        background: radial-gradient(ellipse at 14% 6%, rgba(255,255,225,.95) 0, rgba(255,255,225,.3) 5%, transparent 20%), radial-gradient(ellipse at 86% 6%, rgba(255,255,225,.95) 0, rgba(255,255,225,.3) 5%, transparent 20%),
+          repeating-linear-gradient(180deg, transparent 0, transparent 14px, rgba(255,255,255,.05) 14px, rgba(255,255,255,.05) 16px) 0 34% / 100% 24% no-repeat,
+          linear-gradient(180deg, #04081f 0%, #0c1a4d 34%, #25315c 56%, #1a5a2a 58%, #2f8a3c 100%); }
+      #gfake::after { content: ""; position: absolute; left: 0; right: 0; top: 58%; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0, rgba(255,255,255,.05) 90px, transparent 90px, transparent 180px); }
+      #gbug { position: absolute; left: 36px; top: 30px; color: #fff; font-weight: 800; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+      #gbug .c { background: var(--red); font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; padding: 5px 14px; }
+      #gbug .s { display: flex; align-items: center; background: var(--navy); font-size: 38px; }
+      #gbug .s span { padding: 8px 18px; }
+      #gbug .s b { background: #fff; color: var(--navy); padding: 8px 18px; font-variant-numeric: tabular-nums; }
+      #gbug .g { background: rgba(255,255,255,.95); color: var(--ink); font-size: 24px; font-weight: 700; padding: 6px 14px; }
+      #glive { position: absolute; left: 36px; bottom: 34px; display: flex; font-size: 30px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+      #glive b { background: var(--red); color: #fff; padding: 8px 16px; animation: blink 1.2s steps(2) infinite; }
+      #glive span { background: var(--blue); color: #fff; padding: 8px 18px; border-left: 6px solid #fff; }
+      #gsay { top: 210px; max-width: 620px; }
+      #gsay.gr { right: 60px; transform-origin: 100% 0; }
+      #gsay.gl { left: 60px; transform-origin: 0 0; }
+      #gsay.gd { top: auto; bottom: 34px; right: 40px; max-width: 560px; transform-origin: 100% 100%; } /* the door camera: out of the middle, where whoever's there is */
+
+      /* headlines with pictures, where the videos won't play */
+      #stories { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity .8s; background: #050c3d; }
+      #stories.on { opacity: 1; }
+      .story { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity 1s; overflow: hidden; }
+      .story.on { opacity: 1; }
+      .story img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+      .story.on img { animation: zoom 12s ease-out forwards; }
+      @keyframes zoom { from { transform: scale(1.0); } to { transform: scale(1.08) translateY(-10px); } }
+      .story .shade { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(transparent, rgba(3,8,40,.78) 45%, rgba(3,8,40,.94)); }
+      .story .words { position: absolute; left: 60px; right: 60px; bottom: 54px; color: #fff; }
+      .story .src { display: inline-block; font-size: 24px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; background: var(--red); padding: 6px 14px; margin-bottom: 18px; }
+      .story .src.bbc { background: #b80000; }
+      .story h3 { margin: 0; font-size: 62px; line-height: 1.08; font-weight: 800; letter-spacing: -.5px; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+      .story p { margin: 16px 0 0; font-size: 31px; line-height: 1.3; font-weight: 500; opacity: .92; max-height: 82px; overflow: hidden; }
+
+      .bubble { position: absolute; max-width: 560px; min-width: 220px; background: #fff; color: var(--ink); border-radius: 26px; padding: 22px 28px 24px; font-size: 33px; line-height: 1.22; font-weight: 600;
+        box-shadow: 0 10px 34px rgba(0,0,30,.45); opacity: 0; transform: scale(.6); transition: opacity .35s, transform .35s cubic-bezier(.2,1.4,.4,1); }
+      .bubble.on { opacity: 1; transform: scale(1); }
+      .bubble::after { content: ""; position: absolute; bottom: 26px; width: 0; height: 0; border: 22px solid transparent; }
+      .bubble.left { transform-origin: 0% 85%; }
+      .bubble.left::after { left: -38px; border-right: 26px solid #fff; border-left: 0; }
+      .bubble.right { transform-origin: 100% 85%; }
+      .bubble.right::after { right: -38px; border-left: 26px solid #fff; border-right: 0; }
+      .bubble .chip { display: inline-block; font-size: 19px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; background: var(--blue); padding: 4px 10px; border-radius: 4px; margin-bottom: 10px; }
+      .bubble .chip.hot { background: var(--red); animation: blink 1s steps(2) infinite; }
+      @keyframes blink { 50% { opacity: .55; } }
+      .name { position: absolute; bottom: 34px; font-weight: 800; font-size: 28px; letter-spacing: 1px; text-transform: uppercase; color: #fff; background: var(--blue); padding: 8px 18px; border-left: 8px solid var(--red); opacity: 0; transition: opacity .4s; }
+      .name.on { opacity: 1; }
+
+      /* --- the panel down the right --- */
+      #side { position: absolute; left: 1500px; top: 0; width: 420px; height: 900px; color: #fff; overflow: hidden;
+        background: radial-gradient(circle at 70% 15%, rgba(90,120,255,.55), transparent 45%), linear-gradient(170deg, #1d3cf0 0%, #1027b8 45%, #081774 100%); }
+      #side::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background-image: radial-gradient(rgba(255,255,255,.5) 1px, transparent 1.5px); background-size: 46px 46px; opacity: .12; }
+      .card { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 46px 34px 30px; opacity: 0; transform: translateY(24px); transition: opacity .7s, transform .7s; }
+      .card.on { opacity: 1; transform: none; }
+      .card h2 { margin: 0 0 6px; font-size: 54px; font-weight: 800; letter-spacing: -.5px; }
+      .card .sub { font-size: 22px; opacity: .85; margin-bottom: 26px; font-weight: 600; }
+      .rows { font-size: 27px; font-weight: 600; }
+      .row { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.18); }
+      .row .l { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row .r { font-weight: 800; white-space: nowrap; }
+      .row .n { width: 34px; opacity: .7; text-align: right; }
+      .row.hi { background: rgba(255,255,255,.16); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 6px; }
+      .row .r.lv { background: var(--red); color: #fff; padding: 0 10px; border-radius: 5px; }
+      .row .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; align-self: center; }
+      .big { font-size: 120px; font-weight: 800; line-height: 1; margin: 10px 0 8px; }
+      .note { font-size: 25px; line-height: 1.35; font-weight: 600; opacity: .95; }
+      .score { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.18); font-size: 28px; font-weight: 700; }
+      .score .s { background: #fff; color: var(--navy); padding: 2px 12px; border-radius: 4px; font-weight: 800; min-width: 64px; text-align: center; }
+      .score .s.live { background: var(--red); color: #fff; }
+      .score .h { text-align: right; }
+      .brandmark { position: absolute; bottom: 30px; left: 0; right: 0; display: flex; justify-content: center; }
+
+      /* --- the headline bar --- */
+      #bar { position: absolute; left: 0; top: 900px; width: 1920px; height: 110px; background: #fff; display: flex; }
+      #label { width: 300px; flex: none; background: linear-gradient(90deg, var(--blue2), var(--blue)); color: #fff; font-size: 52px; font-weight: 800; display: flex; align-items: center; justify-content: center; letter-spacing: -.5px; transition: background .4s; }
+      #label.hot { background: var(--red); }
+      #head { flex: 1; padding: 10px 30px; display: flex; flex-direction: column; justify-content: center; font-size: 36px; line-height: 1.22; color: var(--ink); overflow: hidden; }
+      #head div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .35s; }
+      #head .t { font-weight: 600; }
+      #head em { font-style: normal; color: var(--red); font-weight: 700; }
+
+      /* --- the strip at the bottom --- */
+      #strip { position: absolute; left: 0; top: 1010px; width: 1920px; height: 70px; background: #eef1f8; display: flex; align-items: center; border-top: 2px solid #d4d9e8; }
+      #logo { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 16px 0 26px; cursor: default; }
+      #logo .a { font-size: 38px; font-weight: 800; letter-spacing: -1.5px; background: linear-gradient(180deg, #2f6bff, #0b1d8c 60%, #e4032e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      #logo .b { font-size: 30px; font-weight: 700; color: #fff; background: var(--red); padding: 0 8px 3px; border-radius: 4px; letter-spacing: -.5px; }
+      #logo .c { font-size: 30px; font-weight: 600; color: var(--blue2); letter-spacing: -.5px; }
+      #clock { flex: none; font-size: 34px; font-weight: 700; color: var(--navy); padding: 0 18px; font-variant-numeric: tabular-nums; }
+      /* (2 Jan 2027: not needed, the user said: hidden, so the ticker has its room; the page still sets it) */
+      #now { display: none; flex: none; background: var(--blue2); color: #fff; font-size: 32px; font-weight: 600; padding: 6px 16px; border: 2px solid #fff; outline: 2px solid var(--blue2); white-space: nowrap; }
+      #ticker { flex: 1; overflow: hidden; height: 100%; position: relative; margin-left: 16px; }
+      #tick { position: absolute; top: 0; height: 100%; display: flex; align-items: center; white-space: nowrap; font-size: 32px; color: #26305a; will-change: transform; }
+      #tick span { padding-right: 28px; }
+      #tick span::after { content: "\25AA"; padding-left: 28px; color: var(--red); }
+    </style>
+    <script src="https://www.youtube.com/iframe_api" async></script>
+  </head>
+  <body>
+    <div id="stage">
+      <div id="studio">
+        <div id="set">
+          <img id="photo" alt="" />
+          <div class="bubble left" id="bA"></div>
+          <div class="bubble right" id="bB"></div>
+          <div class="name" id="nA"></div>
+          <div class="name" id="nB"></div>
+        </div>
+        <div id="video"><div id="player"></div><div id="vtag"><b id="vch">VIDEO</b><span id="vtitle"></span><i id="snd">SOUND ON</i></div><div id="vdate"></div><div id="vqr"><img alt=""><span>Scan to watch</span></div></div>
+        <div id="stories"><div class="story" id="stA"></div><div class="story" id="stB"></div></div>
+        <div id="ad"></div>
+        <div id="gfx"></div>
+        <div id="ground"><div id="gfake"></div><img id="gphoto" alt="" /><div id="gbug"></div><div class="bubble" id="gsay"></div><div id="glive"></div></div>
+      </div>
+      <div id="side"></div>
+      <div id="bar"><div id="label">News</div><div id="head"><div class="t" id="h1"></div><div id="h2"></div></div></div>
+      <div id="strip">
+        <div id="logo"><span class="a" id="lgA"></span><span class="b" id="lgB"></span><span class="c" id="lgC"></span></div>
+        <div id="clock">--:--</div>
+        <div id="now"></div>
+        <div id="ticker"><div id="tick"></div></div>
+      </div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      // Opened from a dashboard (?back=/): tapping the logo goes back, and so does being left
+      // BACK_MIN minutes. The office TV opens it without, and stays.
+      const BACK = (new URLSearchParams(location.search).get('back') || '').replace(/^(?!\/(?!\/)).*/, '');
+      const BACK_MIN = 15;
+      // Switched here for a Premier League or Champions League match (?match=1, from the dashboard:
+      // core/ssn_goals.py): it stays for it (not back after BACK_MIN), goes back once it's over, and
+      // goes to the dashboard for the athaan's card or the alarm, coming back after (/?after=...).
+      const MATCH = new URLSearchParams(location.search).get('match') === '1';
+      const POLL_MS = 10000;
+      const CARD_MS = 12000;
+      const HEAD_MS = 9000;
+      const TICK_PX_S = 110;
+      const WAIT_SAID_MS = 25000; // a new line waits this long for its presenter lines, then is said as it is
+      // Where the presenters' mouths are in the photo (fractions of its width and height):
+      // the bubbles point there, from the inside of the picture.
+      const MOUTH = [{ x: 0.317, y: 0.36 }, { x: 0.712, y: 0.38 }];
+      // Breaking news: alerts, goals, the doorbell and the house's warnings (not a minor delay on the Tube)
+      const HOT = (l) => l.level === 'alert' || l.kind === 'GOAL' || l.kind === 'DOOR' || l.kind === 'WARNING';
+      const LABEL = { GOAL: 'Goal!', CRICKET: 'Cricket', FOOTBALL: 'Football', RESULT: 'Result', SPORT: 'Sport', TFL: 'Travel', RAIL: 'Travel', DRIVE: 'Travel', LEAVE: 'Travel',
+        HEATING: 'Heating', DOOR: 'Doorbell', PRAYER: 'Prayer', WEATHER: 'Weather', OUTSIDE: 'Weather', AIR: 'Weather', NEWS: 'News', EMAIL: 'Inbox', PEOPLE: 'Home',
+        WARNING: 'Warning', OK: 'All clear', HOUSE: 'House', SPOTIFY: 'Music', SPEAKER: 'Speaker', ENERGY: 'Energy', PARCEL: 'Parcels', CALENDAR: 'Calendar',
+        BRIEFING: 'Morning', RAMADAN: 'Ramadan', BINS: 'Bins', TOMORROW: 'Tomorrow', DATE: 'Today' };
+
+      // --- scaled to the screen ---
+      function fit() {
+        const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+        const st = $('stage');
+        st.style.transform = `scale(${s})`;
+        st.style.left = (innerWidth - 1920 * s) / 2 + 'px';
+        st.style.top = (innerHeight - 1080 * s) / 2 + 'px';
+      }
+      addEventListener('resize', fit);
+      setInterval(fit, 3000); // (some TVs' browsers settle their size late, without a resize)
+      fit();
+
+      let D = null; // the latest /api/ssn
+      let skew = 0;
+      const now = () => Date.now() + skew;
+      const seen = new Map(); // stream id -> line (with "said" kept up to date)
+      const queue = []; // stream ids to be said
+      let demoWas = null;
+      let pageWas = null;
+      let stale = false;
+
+      async function poll() {
+        try {
+          // (what it's doing, in the Pi's log line for each poll: a screen that can't be looked at)
+          let m = '';
+          try { m = mode + (mode === 'video' && cur ? '.' + cur.v.id + (cur.started ? '.playing' : '.waiting') : ''); } catch (e) {}
+          const r = await fetch('/api/ssn?m=' + encodeURIComponent(m), { cache: 'no-store' });
+          if (!r.ok) throw new Error(r.status);
+          const d = await r.json();
+          if (demoWas !== null && !!d.demo !== demoWas) return location.reload();
+          demoWas = !!d.demo;
+          // A new page on the Pi: reload, once the presenters are on (not in the middle of a video)
+          if (pageWas !== null && d.page !== pageWas) stale = true;
+          if (pageWas === null) pageWas = d.page;
+          skew = d.now * 1000 - Date.now();
+          if (MATCH && d.match && !d.match.live) return location.replace(BACK || '/');
+          if (MATCH && d.takeover && localStorage.getItem('ssn-takeover') !== d.takeover.id) {
+            localStorage.setItem('ssn-takeover', d.takeover.id);
+            return location.replace('/?after=' + encodeURIComponent(location.pathname + location.search));
+          }
+          const first = !D;
+          D = d;
+          applySound();
+          takeReports(!first);
+          takeDoor(first);
+          takeAdTest();
+          takeGfxTest();
+          for (const l of d.lines || []) {
+            const had = seen.get(l.id);
+            seen.set(l.id, Object.assign(had || { got: now() }, l));
+            if (!had && !first) {
+              queue.push(l.id);
+              if (HOT(l)) interrupt();
+            }
+          }
+          if (first) {
+            // The last few hours' lines, a few of them, to start with
+            const recent = (d.lines || []).filter((l) => l.t * 1000 > now() - 3 * 3600e3).slice(-5);
+            for (const l of recent) queue.push(l.id);
+            setup();
+          }
+        } catch (e) {
+          /* the next poll tries again */
+        }
+        setTimeout(poll, POLL_MS);
+      }
+
+      function setup() {
+        const [a, b, c] = D.brand || ['home', 'sports', 'news'];
+        $('lgA').textContent = a; $('lgB').textContent = b; $('lgC').textContent = c;
+        document.title = [a, b, c].join(' ');
+        $('nA').textContent = D.presenters[0];
+        $('nB').textContent = D.presenters[1];
+        if (D.photo) {
+          $('photo').src = '/ssn/presenters.jpg' + (D.demo ? '?demo=1' : ''); // (two photos: never the other one from the cache)
+          $('photo').onload = placeNames;
+        }
+        placeNames();
+        cards();
+        headlines();
+        ticker();
+        welcome = 'first';
+        studio();
+      }
+
+      // Where a point of the photo lands in the studio (the photo covers it: object-fit cover)
+      function at(p) {
+        const img = $('photo');
+        const W = 1500, H = 900;
+        const iw = img.naturalWidth || 1672, ih = img.naturalHeight || 807;
+        const s = Math.max(W / iw, H / ih);
+        return { x: (W - iw * s) / 2 + p.x * iw * s, y: (H - ih * s) / 2 + p.y * ih * s };
+      }
+      function placeNames() {
+        const a = at(MOUTH[0]), b = at(MOUTH[1]);
+        $('nA').style.left = Math.max(30, a.x - 160) + 'px';
+        $('nB').style.right = Math.max(30, 1500 - b.x - 160) + 'px';
+      }
+
+      // --- the studio: the presenters, then a video, and back ---
+      let mode = 'studio';
+      let segEnd = 0;
+      let sayTimer = null;
+      let wake = null; // a pending step, cancelled by an interruption
+
+      function later(fn, ms) {
+        clearTimeout(wake);
+        wake = setTimeout(fn, ms);
+      }
+
+      function interrupt() {
+        if (mode === 'ground' || mode === 'ad' || mode === 'gfx') return; // a report from the ground or an advert break finishes first (they're short); the line's said next
+        if (mode === 'video') stopVideo();
+        if (mode === 'stories') stopStories();
+        if (mode !== 'studio') studio();
+      }
+
+      function studio() {
+        if (stale) return location.reload();
+        if (mode !== 'studio' && !welcome) welcome = 'back';
+        mode = 'studio';
+        $('video').classList.remove('on');
+        $('stories').classList.remove('on');
+        $('ground').classList.remove('on');
+        $('now').textContent = D.presenters.join(' & ');
+        segEnd = now() + (D.studio_s || 90) * 1000;
+        next();
+      }
+
+      // What's said next: the oldest line waiting (once it has its presenter lines, or has waited
+      // long enough), else something from the news, read out
+      let lastFiller = 0;
+      const FILLER_GAP_MS = 10 * 60e3;
+      const saidAt = {}; // filler words -> when they were last said
+      function pick() {
+        // breaking news first
+        queue.sort((a, b) => { const la = seen.get(a), lb = seen.get(b); return (lb && HOT(lb) ? 1 : 0) - (la && HOT(la) ? 1 : 0) || a - b; });
+        for (let i = 0; i < queue.length; i++) {
+          const l = seen.get(queue[i]);
+          if (!l) { queue.splice(i--, 1); continue; }
+          if (l.said == null && now() - l.got < WAIT_SAID_MS && l.t * 1000 > now() - 6 * 3600e3) continue;
+          queue.splice(i, 1);
+          const said = l.said && l.said.length ? l.said : [{ who: D.presenters[l.id % 2], say: l.text }];
+          const hot = HOT(l) && now() - l.t * 1000 < 15 * 60e3; // (not one from hours ago, when the page opens)
+          return { said, chip: hot ? (l.kind === 'GOAL' ? 'Goal!' : 'Breaking news') : LABEL[l.kind] || l.kind, hot, line: l };
+        }
+        // (each filler at most once in FILLER_GAP_MS: nothing to say beats saying it again; the
+        // outside temperature came round 3-4 times in a row when it was the only one, 2 Jan 2027)
+        const news = fillers().filter((f) => !(saidAt[f.say] > now() - FILLER_GAP_MS));
+        if (!news.length) return null;
+        const f = news[lastFiller++ % news.length];
+        saidAt[f.say] = now();
+        return { said: [{ who: D.presenters[lastFiller % 2], say: f.say }], chip: f.chip, hot: false };
+      }
+
+      function fillers() {
+        const out = [];
+        const n = D.news || {};
+        for (const k of ['news', 'sport', 'football', 'cricket']) {
+          const it = ((n[k] || {}).items || [])[0];
+          if (it) out.push({ chip: { sport: 'Sport', football: 'Football', cricket: 'Cricket', news: 'News' }[k], say: it.title + (it.summary ? '. ' + it.summary : '') });
+        }
+        const w = D.weather && D.weather.current;
+        if (w) out.push({ chip: 'Weather', say: `Outside it's ${w.temp}°C just now, feeling like ${w.feels_like}°.` });
+        return out;
+      }
+
+      function next() {
+        if (mode !== 'studio') return;
+        if (pendingReports.length) return goGround();
+        if (pendingDoor) return goDoor();
+        if (welcome) {
+          const w = welcomeItem(welcome);
+          welcome = null;
+          return say(w, 0);
+        }
+        if (now() >= segEnd && !queue.some((id) => { const l = seen.get(id); return l && HOT(l); })) {
+          if (adDue()) return adBreak();
+          if (gfxTest) {
+            const k = gfxTest.kind;
+            try {
+              localStorage.setItem('ssn-gfx-test', gfxTest.id);
+              localStorage.setItem('ssn-gfx-' + k, String(Date.now() + (k === 'podcasts' ? D.podcasts_every_min || 120 : GFX_MIN) * 60e3)); // (its hourly turn: not straight after)
+            } catch (e) {}
+            gfxTest = null;
+            if (k === 'week' && (D.week || []).length) return showGfx('This week', "Let's look at what's on this week.", [{ html: weekPage(), ms: WEEK_MS }]);
+            if (k === 'football' && D.football) return showGfx('Football', 'Here are the fixtures coming up, and the latest results.', footballPages());
+            if (k === 'cricket' && D.cricket_card) return showCricket();
+            if (k === 'podcasts' && (D.podcasts || []).length && canVideo()) return podcastRun();
+          }
+          if (cricketDue()) return showCricket();
+          if ((D.week || []).length && gfxDue('week')) return showGfx('This week', "Let's look at what's on this week.", [{ html: weekPage(), ms: WEEK_MS }]);
+          if (D.football && ((D.football.fixtures || []).length || (D.football.results || []).length) && gfxDue('football'))
+            return showGfx('Football', 'Here are the fixtures coming up, and the latest results.', footballPages());
+          if (canVideo() && weatherDue()) return weatherRun();
+          if (canVideo() && (D.podcasts || []).length && gfxDue('podcasts', D.podcasts_every_min || 120)) return podcastRun();
+          if (canVideo()) {
+            // The news videos (Sky News) and the sports videos take turns, a run each (the other's
+            // run when it's one's turn but it has nothing to play)
+            const order = newsTurn ? ['news', 'sport'] : ['sport', 'news'];
+            for (const k of order) {
+              const list = k === 'news' ? D.news_videos : D.videos;
+              if (choose(list)) { newsTurn = k === 'sport'; return introRun(list, k === 'news' ? (D.news_in_row || 2) : (D.videos_in_row || 3), k === 'news' ? 'News' : 'Videos'); }
+            }
+          }
+          if ((D.stories || []).length) return playStories();
+          segEnd = now() + 30000;
+        }
+        const item = pick();
+        if (!item) {
+          // Nothing to say (at night, with the fillers each said in the last 10 minutes): on to the
+          // next turn rather than sit there silent till the studio's time is up (2 Jan 2027)
+          if (segEnd > now() + 2000) { segEnd = now(); return later(next, 1500); }
+          return later(next, 4000);
+        }
+        say(item, 0);
+      }
+
+      function say(item, i) {
+        const ln = item.said[i];
+        if (!ln) {
+          hide();
+          return later(item.then || next, 1200);
+        }
+        const left = ln.who !== D.presenters[1];
+        const el = left ? $('bA') : $('bB');
+        const other = left ? $('bB') : $('bA');
+        other.classList.remove('on');
+        $(left ? 'nB' : 'nA').classList.remove('on');
+        el.innerHTML = (i === 0 && item.chip ? `<span class="chip${item.hot ? ' hot' : ''}">${esc(item.chip)}</span><br>` : '') + esc(ln.say);
+        // Beside the speaker's mouth, on the inside of the picture
+        const m = at(MOUTH[left ? 0 : 1]);
+        const o = at(MOUTH[left ? 1 : 0]); // (and short of the other presenter's face)
+        el.style.maxWidth = Math.max(380, Math.min(560, Math.abs(o.x - m.x) - 300)) + 'px';
+        el.style.left = el.style.right = '';
+        el.style.visibility = 'hidden';
+        el.classList.add('on');
+        const h = el.offsetHeight;
+        el.style.visibility = '';
+        const top = Math.max(24, Math.min(900 - h - 120, m.y - h + 40));
+        if (left) el.style.left = m.x + 120 + 'px';
+        else el.style.right = 1500 - m.x + 120 + 'px';
+        el.style.top = top + 'px';
+        el.classList.remove('on');
+        void el.offsetWidth;
+        el.classList.add('on');
+        $(left ? 'nA' : 'nB').classList.add('on');
+        if (item.hot && i === 0) breaking(item);
+        const words = ln.say.split(/\s+/).length;
+        later(() => say(item, i + 1), Math.min(14000, 2600 + words * 330));
+      }
+
+      function hide() {
+        for (const id of ['bA', 'bB', 'nA', 'nB']) $(id).classList.remove('on');
+      }
+
+      // --- back in the studio (the user, 2 Jan 2027): good morning, afternoon or evening; what's on
+      // now in the family calendar and what's still to come today, or in the evening what's on
+      // tomorrow (D.agenda); between bedtime.from and .to, time for bed (D.bedtime). Each calendar
+      // sentence at most once in AGENDA_GAP_MS, the bedtime one once in BED_GAP_MS (not every return).
+      let welcome = null; // 'first' (the page has just opened) or 'back'
+      const AGENDA_GAP_MS = 15 * 60e3;
+      const BED_GAP_MS = 10 * 60e3;
+      const welcomeSaid = {};
+      function fresh(line, gap) {
+        if (welcomeSaid[line] > now() - gap) return false;
+        welcomeSaid[line] = now();
+        return true;
+      }
+      function nowHM() {
+        const a = D.agenda;
+        if (a && a.now) return a.now;
+        const d = new Date();
+        return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      }
+      function listOf(evs, withTimes) {
+        const one = (e) => tidy(e.title) + (withTimes && e.start ? ' at ' + e.start : '');
+        const some = evs.slice(0, 3).map(one);
+        const more = evs.length - some.length;
+        if (more > 0) some.push(more === 1 ? 'one more thing' : more + ' more things');
+        return some.length > 1 ? some.slice(0, -1).join(', ') + ' and ' + some[some.length - 1] : some[0];
+      }
+      function agendaLines() {
+        const a = D.agenda;
+        if (!a) return [];
+        const hm = nowHM();
+        const evening = hm >= '18:00';
+        const today = a.today || [];
+        const out = [];
+        const on = today.filter((e) => !e.all_day && e.start <= hm && hm < e.end);
+        if (on.length) out.push(`Happening now: ${listOf(on, false)}${on.length === 1 && on[0].end < '23:59' ? ', until ' + on[0].end : ''}.`);
+        const allDay = today.filter((e) => e.all_day);
+        if (allDay.length && !evening) out.push(`Today: ${listOf(allDay, false)}.`);
+        const later = today.filter((e) => !e.all_day && e.start > hm);
+        if (evening) {
+          if (later.length) out.push(`Still to come tonight: ${listOf(later, true)}.`);
+          const tom = a.tomorrow || [];
+          out.push(tom.length ? `Looking ahead to tomorrow: ${listOf(tom, true)}.` : 'Nothing in the family calendar for tomorrow.');
+        } else if (later.length) {
+          out.push(`Coming up later today: ${listOf(later, true)}.`);
+        } else if (today.length) {
+          out.push("That's everything in the family calendar for today.");
+        }
+        return out;
+      }
+      function welcomeItem(kind, who) {
+        const [a, b] = D.presenters;
+        const first = who || (Math.random() < 0.5 ? a : b);
+        const other = first === a ? b : a;
+        const hm = nowHM();
+        const part = hm < '12:00' ? 'morning' : hm < '18:00' ? 'afternoon' : 'evening';
+        const said = [{ who: first, say: kind === 'first' ? `Good ${part}, and welcome to the studio.` : `Good ${part}, and welcome back.` }];
+        for (const line of agendaLines()) if (fresh(line, AGENDA_GAP_MS)) said.push({ who: said.length % 2 ? other : first, say: line });
+        const bed = D.bedtime;
+        if (bed && hm >= bed.from && hm < bed.to) {
+          const p = bed.people || [];
+          const names = p.length > 1 ? p.slice(0, -1).join(', ') + ' and ' + p[p.length - 1] : p[0];
+          const line = `And ${names}, it's time to get ready for bed. Goodnight!`;
+          if (names && fresh(line, BED_GAP_MS)) said.push({ who: said.length % 2 ? other : first, say: line });
+        }
+        return { chip: kind === 'first' ? 'Welcome' : 'Welcome back', said: said };
+      }
+
+      // --- an advert break (sports_news.ad; never in demo mode: the Pi sends none then) ---
+      // About every ad.every_min minutes, at random (from 3/4 to 5/4 of it), in place of a studio
+      // segment: a presenter hands over, the slides play (ad.seconds, 20), and they welcome you back.
+      const AD_NEXT = 'ssn-ad-next';
+      let adTest = false;
+      // A test break asked for (D.ad_test, each once per screen): cut a video or the stories short,
+      // then it's next in the studio
+      function takeAdTest() {
+        const id = D.ad_test;
+        let was = null;
+        try { was = localStorage.getItem('ssn-ad-test'); } catch (e) {}
+        if (!id || !D.ad || id === was || id === adTest) return;
+        adTest = id;
+        segEnd = 0;
+        if (mode === 'video' || mode === 'stories') interrupt();
+      }
+      // A test graphic asked for (D.gfx_test: POST /api/ssn/test-gfx), the same way
+      let gfxTest = null;
+      function takeGfxTest() {
+        const t = D.gfx_test;
+        let was = null;
+        try { was = localStorage.getItem('ssn-gfx-test'); } catch (e) {}
+        if (!t || t.id === was || (gfxTest && gfxTest.id === t.id)) return;
+        gfxTest = t;
+        segEnd = 0;
+        if (mode === 'video' || mode === 'stories') interrupt();
+      }
+      function adDue() {
+        const ad = D.ad;
+        if (!ad || !(ad.slides || []).length) return false;
+        if (adTest) { // (POST /api/ssn/test-ad: now; marked done only now it plays, so a reload first doesn't lose it)
+          try { localStorage.setItem('ssn-ad-test', adTest); } catch (e) {}
+          adTest = false;
+          return true;
+        }
+        const gap = () => (ad.every_min || 60) * 60e3 * (0.75 + Math.random() * 0.5);
+        let at = 0;
+        try { at = +localStorage.getItem(AD_NEXT) || 0; } catch (e) {}
+        if (!at) { try { localStorage.setItem(AD_NEXT, String(Date.now() + gap())); } catch (e) {} return false; }
+        if (Date.now() < at) return false;
+        try { localStorage.setItem(AD_NEXT, String(Date.now() + gap())); } catch (e) {}
+        return true;
+      }
+      const INSTA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1" fill="currentColor" stroke="none"/></svg>';
+      function adSlide(sl, last) {
+        const d = document.createElement('div');
+        const bg = ['chocolate', 'orange', 'cream', 'charcoal'].indexOf(sl.bg) >= 0 ? sl.bg : 'charcoal';
+        d.className = 'sl ' + bg + (last ? ' end' : '');
+        let k = 0;
+        const ln = (cls, text) => `<span class="ln ${cls}" style="animation-delay:${(0.45 + 0.28 * k++).toFixed(2)}s">${esc(text)}</span>`;
+        const lines = (sl.head || []).concat(sl.head2 || []);
+        const longest = Math.max(0, ...lines.map((t) => t.length));
+        const size = sl.size || (longest <= 18 ? 'big' : longest <= 26 ? 'large' : 'mid');
+        const logo = bg === 'cream' ? 'logo-light' : bg === 'orange' ? 'logo-orange' : 'logo-dark';
+        if (last) {
+          d.innerHTML = `<img class="logo" src="/ssn/ad/${logo}.svg" alt="">` + (sl.small ? ln('small', sl.small) : '') +
+            (sl.handle ? `<span class="ln handle" style="animation-delay:${(1.2 + 0.28 * k).toFixed(2)}s">${INSTA}${esc(sl.handle)}</span>` : '');
+        } else {
+          d.innerHTML = (sl.lead ? ln('sub hl lead', sl.lead) : '') +
+            // (the size: big for short lines, else mid; head2 is the heading's second half, in the other colour)
+            (sl.head || []).map((t) => ln(size, t)).join('') + (sl.head2 || []).map((t) => ln(size + ' hl', t)).join('') +
+            (sl.sub ? ln('sub hl', sl.sub) : '') + (sl.small || []).map((t) => ln('small', t)).join('') +
+            `<img class="corner" src="/ssn/ad/${logo}.svg" alt="">`;
+        }
+        return d;
+      }
+      function adBreak() {
+        const [a, b] = D.presenters;
+        const who = Math.random() < 0.5 ? a : b;
+        say({ chip: 'Advert break', said: [{ who: who, say: "We'll be right back after this." }], then: () => { if (mode === 'studio') playAd(who === a ? b : a); } }, 0);
+      }
+      function playAd(back) {
+        const ad = D.ad;
+        const box = $('ad');
+        box.innerHTML = '<div class="tag">Advertisement</div>';
+        // ad.per_break of the slides (3), taking turns through them all, then the end slide
+        const pool = ad.slides || [];
+        let at = 0;
+        try { at = +localStorage.getItem('ssn-ad-at') || 0; } catch (e) {}
+        const n = Math.min(pool.length, ad.per_break || 3);
+        const pick = [];
+        for (let i = 0; i < n; i++) pick.push(pool[(at + i) % pool.length]);
+        try { localStorage.setItem('ssn-ad-at', String((at + n) % pool.length)); } catch (e) {}
+        const all = pick.concat(ad.end ? [ad.end] : []);
+        const ms = ((ad.seconds || 20) * 1000) / all.length;
+        mode = 'ad';
+        hide();
+        $('now').textContent = 'Advert break';
+        box.classList.add('on');
+        all.forEach((sl, i) => setTimeout(() => {
+          if (mode !== 'ad') return;
+          const el = adSlide(sl, ad.end && i === all.length - 1);
+          box.insertBefore(el, box.querySelector('.tag'));
+          box.querySelector('.tag').classList.toggle('dk', / (cream|orange)/.test(el.className)); // (the label in the slide's dark or light)
+          void el.offsetWidth;
+          el.classList.add('in');
+          const old = box.querySelectorAll('.sl');
+          if (old.length > 2) old[0].remove();
+        }, i * ms));
+        later(() => {
+          box.classList.remove('on');
+          box.innerHTML = '';
+          mode = 'studio';
+          $('now').textContent = D.presenters.join(' & ');
+          segEnd = now() + (D.studio_s || 90) * 1000;
+          say(welcomeItem('back', back), 0);
+        }, all.length * ms + 400);
+      }
+
+
+      // --- the graphics: the week, football, the cricket scorecard (in the studio's picture) ---
+      // The week and football each about every GFX_MIN minutes, at random (3/4 to 5/4 of it); the
+      // scorecard every CRICKET_MIN during an England or Pakistan international, and after a wicket.
+      const GFX_MIN = 60;
+      const WEEK_MS = 25000; // (15 s went a moment too quickly, the user said, 2 Jan 2027)
+      const CRICKET_MIN = 10;
+      function gfxDue(kind, min) {
+        const k = 'ssn-gfx-' + kind;
+        const gap = () => (min || GFX_MIN) * 60e3 * (0.75 + Math.random() * 0.5);
+        let at = 0;
+        try { at = +localStorage.getItem(k) || 0; } catch (e) {}
+        // (the first time on a screen: some time in the next 10 to 40 minutes)
+        if (!at) { try { localStorage.setItem(k, String(Date.now() + 10 * 60e3 + Math.random() * 30 * 60e3)); } catch (e) {} return false; }
+        if (Date.now() < at) return false;
+        try { localStorage.setItem(k, String(Date.now() + gap())); } catch (e) {}
+        return true;
+      }
+      let cricketAt = 0;
+      let cricketWkts = null;
+      function cricketDue() {
+        const c = D.cricket_card;
+        if (!c) return false;
+        const wicket = cricketWkts !== null && cricketWkts[c.id] !== undefined && c.wickets > cricketWkts[c.id];
+        return wicket || Date.now() - cricketAt > CRICKET_MIN * 60e3;
+      }
+      function brandHtml(light) {
+        const [a, b, c] = D.brand || ['sky', 'sports', 'news'];
+        return `<span class="brand${light ? ' lt' : ''}"><span class="a">${esc(a)}</span><span class="b">${esc(b)}</span><span class="c">${esc(c)}</span></span>`;
+      }
+      const BANDS = ['#1530d8', '#e4032e', '#0f8a4a', '#7b2cbf', '#e07a00'];
+      function weekPage() {
+        const days = (D.week || []).slice(0, 5);
+        return `<div class="gt">What's on this week</div><div class="wk">` + days.map((d, i) => {
+          const evs = d.events.map((e) => `<div class="ev"><i>${esc(e.time || 'All day')}</i>${esc(e.title)}${e.people && e.people.length ? ' · ' + esc(e.people.join(', ')) : ''}</div>`).join('');
+          return `<div class="wc" style="animation-delay:${(0.12 * i).toFixed(2)}s"><div class="hd"><b>${esc(d.label)}</b><span>${esc(d.day)}</span></div>` +
+            (d.face ? `<div class="face" style="background-image:url('${esc(d.face.photo)}')"></div>`
+              : `<div class="band" style="background-color:${BANDS[i % BANDS.length]}">${esc(String(+d.date.slice(8)))}</div>`) +
+            `<div class="evs">${evs}${d.more ? `<div class="more">+ ${d.more} more</div>` : ''}</div><div class="ft">${brandHtml(false)}</div></div>`;
+        }).join('') + `</div>`;
+      }
+      const COMP = { PL: 'PL', CL: 'UCL' };
+      function fbRows(list, results) {
+        let lastDay = '';
+        return list.slice(0, 9).map((m, i) => {
+          const t = new Date(m.utc);
+          const day = t.toLocaleDateString('en-GB', { weekday: 'long' });
+          const hm = t.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(':00', '').replace(' ', '');
+          const when = results ? (day === lastDay ? '' : day) : (day === lastDay ? hm : day + ' ' + hm);
+          lastDay = day;
+          const mid = results ? `${m.score && m.score.home != null ? m.score.home : '-'}-${m.score && m.score.away != null ? m.score.away : '-'}` : 'v';
+          return `<div class="row" style="animation-delay:${(0.06 * i).toFixed(2)}s"><div class="w">${esc(when)}</div><div class="h">${esc(m.home)}</div>` +
+            `<div class="v">${esc(mid)}</div><div class="a">${esc(m.away)}</div><div class="c">${esc(COMP[m.comp] || m.comp || '')}</div></div>`;
+        }).join('');
+      }
+      function footballPages() {
+        const f = D.football || {};
+        const pages = [];
+        const ahead = (f.fixtures || []).filter((m) => Date.parse(m.utc) > now()); // (the feed can still list one that's been played)
+        if (ahead.length) pages.push({ html: `<div class="fb"><div class="tag">${brandHtml(true)}</div><h2>Coming up<br>Premier League &amp; Champions League</h2>${fbRows(ahead, false)}</div>`, ms: 12000 });
+        if ((f.results || []).length) pages.push({ html: `<div class="fb"><div class="tag">${brandHtml(true)}</div><h2>Latest results<br>Premier League &amp; Champions League</h2>${fbRows(f.results.slice().sort((x, y) => Date.parse(y.utc) - Date.parse(x.utc)), true)}</div>`, ms: 12000 });
+        return pages;
+      }
+      function cricketPages() {
+        const c = D.cricket_card;
+        const bat = c.batters.map((b) => {
+          const sp = b.name.split(' ');
+          const nm = sp.length > 1 ? `${esc(sp[0])} <b>${esc(sp.slice(1).join(' '))}</b>` : `<b>${esc(b.name)}</b>`;
+          return `<tr class="${b.in ? 'in' : b.dnb ? 'yet' : ''}"><td class="n">${nm}</td><td class="hw">${esc(b.how)}</td><td class="r">${esc(b.r)}</td><td class="b">${esc(b.b)}</td></tr>`;
+        }).join('');
+        const top = `<div class="top"><div class="bl">${brandHtml(true)}</div><b>${esc(c.team)}</b><span>${esc(c.match)}${c.sub ? ' · ' + esc(c.sub) : ''}</span></div>`;
+        const foot = `<div class="foot"><span>Extras ${esc(c.extras || '0')}</span><span>Overs ${esc(c.overs || '-')}</span><span class="t">Total<b>${esc(c.total)}</b></span></div>`;
+        const pages = [{ html: `<div class="sc">${top}<table><tr><th></th><th></th><th>Runs</th><th>Balls</th></tr>${bat}</table>${foot}</div>`, ms: 13000 }];
+        if ((c.bowling || []).length) {
+          const bw = c.bowling.map((b) => `<tr><td class="n"><b>${esc(b.name)}</b></td><td class="r">${esc(b.o)}</td><td class="r">${esc(b.m)}</td><td class="r">${esc(b.r)}</td><td class="r">${esc(b.w)}</td></tr>`).join('');
+          pages.push({ html: `<div class="sc"><div class="top"><div class="bl">${brandHtml(true)}</div><b>Bowling</b><span>${esc(c.match)}${c.sub ? ' · ' + esc(c.sub) : ''}</span></div><table><tr><th></th><th>O</th><th>M</th><th>R</th><th>W</th></tr>${bw}</table>${foot}</div>`, ms: 10000 });
+        }
+        return pages;
+      }
+      function showGfx(chip, line, pages, hot) {
+        if (!pages.length) return next();
+        const [a, b] = D.presenters;
+        const who = Math.random() < 0.5 ? a : b;
+        say({ chip: chip, hot: !!hot, said: [{ who: who, say: line }], then: () => {
+          if (mode !== 'studio') return;
+          mode = 'gfx';
+          hide();
+          const box = $('gfx');
+          box.classList.add('on');
+          let t = 0;
+          for (const p of pages) {
+            setTimeout(() => { if (mode === 'gfx') box.innerHTML = `<div class="pg">${p.html}</div>`; }, t);
+            t += p.ms;
+          }
+          later(() => {
+            box.classList.remove('on');
+            box.innerHTML = '';
+            mode = 'studio';
+            segEnd = now() + (D.studio_s || 90) * 1000;
+            next();
+          }, t);
+        } }, 0);
+      }
+      function showCricket() {
+        const c = D.cricket_card;
+        const wicket = cricketWkts && cricketWkts[c.id] !== undefined && c.wickets > cricketWkts[c.id];
+        cricketAt = Date.now();
+        cricketWkts = Object.assign({}, cricketWkts || {}, { [c.id]: c.wickets });
+        showGfx(wicket ? 'Wicket!' : 'Cricket', wicket ? `Wicket! ${c.team} are ${c.total}. Here's the scorecard.` : `Let's check the scorecard: ${c.team} are ${c.total}${c.overs ? ' after ' + c.overs + ' overs' : ''}.`, cricketPages(), wicket);
+      }
+
+      // --- a goal: cut to the reporter at the ground (core/ssn_goals.py) ---
+      // Reports up to REPORT_MAX_MS old that this screen hasn't played (kept in localStorage, so a
+      // reload doesn't play them again). They wait for the presenters: never a video stopped for one.
+      const REPORT_MAX_MS = 10 * 60e3;
+      const REPORTS_SHOWN = 'ssn-reports';
+      let pendingReports = [];
+      function reportsShown() {
+        try { return JSON.parse(localStorage.getItem(REPORTS_SHOWN) || '{}'); } catch (e) { return {}; }
+      }
+      function markShown(id) {
+        const s = reportsShown();
+        s[id] = Date.now();
+        for (const k in s) if (Date.now() - s[k] > 86400e3) delete s[k];
+        try { localStorage.setItem(REPORTS_SHOWN, JSON.stringify(s)); } catch (e) { /* private mode */ }
+      }
+      function takeReports(live) {
+        const shown = reportsShown();
+        for (const r of D.reports || []) {
+          const age = now() - r.at * 1000;
+          if (shown[r.id] || age > REPORT_MAX_MS || pendingReports.some((p) => p.id === r.id)) continue;
+          if (!r.say && age < 20000) continue; // its words are still being written
+          pendingReports.push(r);
+        }
+        if (live && pendingReports.length && mode === 'studio') goGround();
+      }
+      function reporterOf(r) {
+        const x = r.reporter != null ? (D.reporters || [])[r.reporter] : null;
+        return { name: x ? x.name : r.reporter_name || '', side: x && x.side === 'left' ? 'left' : 'right', photo: x && x.photo ? '/ssn/reporter/' + r.reporter + '.jpg' : null };
+      }
+      function goalHead(r) {
+        showHead({ label: r.test ? 'Test' : 'Goal!', hot: true, t: `${r.home} ${r.hs}-${r.as} ${r.away}`, d: r.scorer ? `${r.scorer} ${r.minute || ''}` : r.comp });
+        hotUntil = now() + 25000;
+      }
+      function goGround() {
+        if (mode !== 'studio' || !pendingReports.length) return;
+        const list = pendingReports.splice(0, 3);
+        for (const r of list) markShown(r.id);
+        mode = 'ground';
+        clearTimeout(wake);
+        hide();
+        const r = list[0];
+        const rep = reporterOf(r);
+        const hand = list.length > 1
+          ? "Goals going in! Let's go round the grounds."
+          : `There's been a goal${r.venue ? ' at ' + r.venue : ''}! Let's go straight there${rep.name ? ', to ' + rep.name : ''}.`;
+        goalHead(r);
+        say({ said: [{ who: D.presenters[(r.hs + r.as) % 2], say: hand }], chip: r.test ? 'Test goal' : 'Goal!', hot: true, then: () => showGround(list, 0) }, 0);
+      }
+      function showGround(list, i) {
+        const r = list[i];
+        if (!r) return backToStudio();
+        hide();
+        const rep = reporterOf(r);
+        const img = $('gphoto');
+        if (rep.photo) {
+          if (img.getAttribute('src') !== rep.photo) img.src = rep.photo;
+          img.style.display = 'block';
+          $('gfake').style.display = 'none';
+        } else {
+          img.style.display = 'none';
+          $('gfake').style.display = 'block';
+        }
+        $('gbug').innerHTML = `<div class="c">${esc(r.comp)}</div><div class="s"><span>${esc(r.home_abbr || r.home)}</span><b>${r.hs} - ${r.as}</b><span>${esc(r.away_abbr || r.away)}</span></div>` +
+          (r.scorer ? `<div class="g">Goal: ${esc(r.scorer)} ${esc(r.minute || '')}</div>` : '');
+        $('glive').innerHTML = `<b>Live</b><span>${esc([rep.name, r.venue].filter(Boolean).join(' · ') || 'At the ground')}</span>`;
+        const b = $('gsay');
+        const words = r.say || r.plain;
+        b.className = 'bubble ' + (rep.side === 'left' ? 'gl' : 'gr');
+        b.innerHTML = `<span class="chip hot">${r.test ? 'Test goal' : 'Goal!'}</span><br>` + esc(words);
+        $('ground').classList.add('on');
+        $('now').textContent = 'Live: ' + (r.venue || 'at the ground');
+        goalHead(r);
+        setTimeout(() => { if (mode === 'ground') b.classList.add('on'); }, 700);
+        later(() => {
+          b.classList.remove('on');
+          later(() => showGround(list, i + 1), 700);
+        }, Math.min(20000, 5000 + words.split(/\s+/).length * 330));
+      }
+      function backToStudio() {
+        $('ground').classList.remove('on');
+        mode = 'studio';
+        $('now').textContent = D.presenters.join(' & ');
+        later(next, 900);
+      }
+
+      // --- the door: Ring's picture of a ring or motion (core/ssn.py _door_picture) ---
+      // A new one (up to 6 minutes old) waits for the presenters, like a goal report: one says
+      // "Let's take a look", then the picture fills the screen with the door's line, and back.
+      const DOOR_MAX_MS = 6 * 60e3; // (Ring's push isn't arriving: the Pi's history check finds each one a minute or two late, its picture after that)
+      let pendingDoor = null;
+      let doorSeen = 0;
+      function takeDoor(first) {
+        const p = D.door;
+        if (!p || p.at <= doorSeen) return;
+        doorSeen = p.at;
+        if (first || now() - p.at * 1000 > DOOR_MAX_MS) return; // (not one from before the page opened)
+        pendingDoor = p;
+        if (mode === 'studio' && !$('bA').classList.contains('on') && !$('bB').classList.contains('on')) goDoor();
+      }
+      function doorLine(p) {
+        // the stream's line for it (the newest DOOR line near its time), else plain words
+        let best = null;
+        seen.forEach((l) => { if (l.kind === 'DOOR' && Math.abs(l.t - p.at) < 180 && (!best || l.t > best.t)) best = l; });
+        return best ? best.text : p.kind === 'ding' ? 'Someone rang the doorbell' : 'Movement at the front door';
+      }
+      function goDoor() {
+        if (mode !== 'studio' || !pendingDoor) return;
+        const p = pendingDoor;
+        pendingDoor = null;
+        if (now() - p.at * 1000 > DOOR_MAX_MS) return next();
+        mode = 'ground';
+        clearTimeout(wake);
+        hide();
+        const hand = p.kind === 'ding' ? "Someone's at the door. Let's take a look." : "Something's moving at the front door. Let's take a look.";
+        say({ said: [{ who: D.presenters[Math.floor(p.at) % 2], say: hand }], chip: p.kind === 'ding' ? 'Doorbell' : 'Front door', hot: false, then: () => showDoor(p) }, 0);
+      }
+      function showDoor(p) {
+        hide();
+        const img = $('gphoto');
+        img.src = p.url;
+        img.style.display = 'block';
+        $('gfake').style.display = 'none';
+        const hhmm = new Date(p.at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        $('gbug').innerHTML = `<div class="c">Front door</div><div class="g">${p.kind === 'ding' ? 'Doorbell' : 'Motion'} · ${hhmm}</div>`;
+        $('glive').innerHTML = '<b>Live</b><span>Front door camera</span>';
+        const b = $('gsay');
+        const words = doorLine(p);
+        b.className = 'bubble gd';
+        b.innerHTML = `<span class="chip hot">${p.kind === 'ding' ? 'Doorbell' : 'Front door'}</span><br>` + esc(words);
+        $('ground').classList.add('on');
+        $('now').textContent = 'Live: front door';
+        setTimeout(() => { if (mode === 'ground') b.classList.add('on'); }, 700);
+        later(() => {
+          b.classList.remove('on');
+          later(backToStudio, 700);
+        }, 9000);
+      }
+
+      // --- the videos (YouTube, muted) ---
+      let player = null;
+      let ytReady = false;
+      window.onYouTubeIframeAPIReady = () => { ytReady = true; try { if (!player) makePlayer(); } catch (e) {} };
+      const PLAYED = 'ssn-played';
+      function played() {
+        try { return JSON.parse(localStorage.getItem(PLAYED) || '{}'); } catch (e) { return {}; }
+      }
+      let newsTurn = false;
+      function choose(list) {
+        const p = played();
+        const vids = (list || []).filter((v) => !bad.has(v.id) && !inRow.has(v.id));
+        if (!vids.length) return null;
+        // The channels take turns: the one that's gone longest without a video here goes next (so a
+        // channel that posts less often still gets its turn). From that channel, the latest first:
+        // its last 2 days' videos (at least its newest 3), the newest not played yet; else the newest
+        // not played in the last 2 hours. A channel with none of those is skipped; if no channel has
+        // one, the longest ago played of everything recent.
+        const chans = [];
+        for (const v of vids) if (chans.indexOf(v.channel) < 0) chans.push(v.channel);
+        const lastOf = (ch) => Math.max(0, ...(list || []).filter((v) => v.channel === ch).map((v) => p[v.id] || 0));
+        chans.sort((a, b) => lastOf(a) - lastOf(b));
+        let all = [];
+        for (const ch of chans) {
+          const mine = vids.filter((v) => v.channel === ch);
+          const recent = mine.filter((v, i) => i < 3 || Date.parse(v.published) > now() - 2 * 86400e3);
+          all = all.concat(recent);
+          const v = recent.find((v) => !p[v.id]) || recent.find((v) => p[v.id] < Date.now() - 2 * 3600e3);
+          if (v) return v;
+        }
+        return all.sort((a, b) => (p[a.id] || 0) - (p[b.id] || 0))[0];
+      }
+      const bad = new Set(); // won't play here (not allowed embedded, or gone)
+
+      // Some screens' browsers won't play them (the office TV's old Chromium): the YouTube player
+      // never loaded, or two videos in a row didn't start. Those show the stories instead, and try
+      // the videos again the next day. Each failure is told to the Pi (POST /api/ssn/event: its log).
+      // (-2: a fresh start on 2 Jan 2027, when the office TV had given up on them)
+      const NOVIDEO = 'ssn-novideo-2';
+      window.addEventListener('error', (e) => tell('script error', { why: `${e.message} (line ${e.lineno})` }));
+      function tell(what, extra) {
+        try {
+          fetch('/api/ssn/event', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ what: what }, extra || {})) }).catch(() => {});
+        } catch (e) {}
+      }
+      const opened = now();
+      let fails = 0;
+      function canVideo() {
+        let until = 0;
+        try { until = +localStorage.getItem(NOVIDEO) || 0; } catch (e) {}
+        if (until > Date.now()) return false;
+        if (!ytReady) { if (now() - opened > 60000) noVideo('the YouTube player never loaded'); return false; }
+        return true;
+      }
+      function noVideo(why) {
+        tell('no videos for a day', { why: why });
+        try { localStorage.setItem(NOVIDEO, String(Date.now() + 86400e3)); } catch (e) {}
+      }
+      function failed(v, why) {
+        bad.add(v.id);
+        tell('video failed', { video: v.id, why: why });
+        if (++fails >= 2) noVideo('two videos in a row failed');
+      }
+
+      // The sound: muted unless asked for on the phone page (POST /api/ssn/sound) since the last run
+      // of videos ended, or toggled with S on a keyboard (a browser lets a page make a sound only
+      // after a click or key press on it: the S press is one). Muted again once the run's over.
+      let runEnd = 0; // (the server's clock)
+      let keySound = null; // S pressed: true/false for this run; null: as the phone page says
+      function wantSound() {
+        if (keySound !== null) return keySound;
+        const s = D && D.sound;
+        return !!(s && s.on && s.at > runEnd);
+      }
+      function applySound() {
+        if (!player || !player.mute) return;
+        try {
+          if (mode === 'video' && wantSound()) { player.unMute(); player.setVolume(100); } else player.mute();
+        } catch (e) {}
+        $('snd').classList.toggle('on', mode === 'video' && wantSound());
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 's' && e.key !== 'S') return;
+        keySound = !wantSound();
+        applySound();
+      });
+
+      // A run of videos (videos_in_row, 3 unless set), one after another, then back to the studio.
+      // One player, made once: its events go to whichever video is playing now (cur).
+      const inRow = new Set(); // played in this run (not again in it)
+      let cur = null; // {v, started}
+      // The run's videos, picked before the presenters introduce them (in that order)
+      let plan = [];
+      function introRun(list, n, chip) {
+        inRow.clear();
+        plan = [];
+        for (let i = 0; i < n; i++) {
+          const v = choose(list);
+          if (!v) break;
+          plan.push(v);
+          inRow.add(v.id);
+        }
+        inRow.clear();
+        if (!plan.length) { segEnd = now() + 30000; return next(); }
+        const said = introLines(plan);
+        say({ chip: chip || 'Videos', said: said, then: () => { if (mode === 'studio') playVideo(); } }, 0);
+      }
+      // The weather: the Met Office's newest UK forecast (core/ssn.py _weather_video), in place of a
+      // run of videos about every weather_every_min minutes, played to its end (up to WEATHER_MAX_S)
+      const WEATHER_AT = 'ssn-weather-at';
+      const WEATHER_MAX_S = 600;
+      function weatherDue() {
+        const w = D.weather_video;
+        if (!w || bad.has(w.id)) return false;
+        let at = 0;
+        try { at = +localStorage.getItem(WEATHER_AT) || 0; } catch (e) {}
+        return Date.now() - at > (D.weather_every_min || 60) * 60e3;
+      }
+      function weatherRun() {
+        const w = D.weather_video;
+        const when = (/(morning|afternoon|evening)/i.exec(w.title) || [])[1];
+        plan = [Object.assign({}, w, { full: true })];
+        const who = D.presenters[Math.floor(Date.now() / 60e3) % 2];
+        const line = `Time for the weather: here's the latest from the ${w.channel || 'Met Office'}${when ? ', the ' + when.toLowerCase() + ' forecast' : ''}.`;
+        say({ chip: 'Weather', said: [{ who: who, say: line }], then: () => { if (mode === 'studio') playVideo(); } }, 0);
+      }
+      // The podcasts: 20 s of each show's latest episode from 5 minutes in (past the intro and the
+      // adverts), each with its QR code, about every podcasts_every_min minutes (the user, 2 Jan 2027)
+      const PODCAST_START_S = 300;
+      const PODCAST_CLIP_S = 20;
+      function podcastRun() {
+        const list = (D.podcasts || []).filter((v) => !bad.has(v.id));
+        if (!list.length) return next();
+        plan = list.map((v) => Object.assign({}, v, { start: Math.min(PODCAST_START_S, Math.max(0, (v.secs || 0) - 60)), clip: PODCAST_CLIP_S }));
+        const [a, b] = D.presenters;
+        const names = list.map((v) => v.channel);
+        const all = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+        say({ chip: 'Podcasts', said: [
+          { who: a, say: `Time for the podcasts: a taste of the latest episodes from ${all}.` },
+          { who: b, say: 'Scan the code on screen to listen to the whole thing on your phone.' },
+        ], then: () => { if (mode === 'studio') playVideo(); } }, 0);
+      }
+      // "3 hours ago", "yesterday", "4 days ago", else the date
+      function published(iso) {
+        const t = Date.parse(iso || '');
+        if (!t) return '';
+        const h = (Date.now() - t) / 3600e3;
+        if (h < 1) return 'in the last hour';
+        if (h < 24) return Math.floor(h) + (Math.floor(h) === 1 ? ' hour ago' : ' hours ago');
+        const d = Math.floor(h / 24);
+        if (d === 1) return 'yesterday';
+        if (d < 7) return d + ' days ago';
+        return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      }
+      // What the presenters say about the run: Gemini's intro for each video (written when it was
+      // fetched), else its title tidied up (no emojis, shouting or "|")
+      function introLines(list) {
+        const one = (v) => {
+          let t = (v.intro || tidy(v.title) || '').trim();
+          if (t && !/[.!?]$/.test(t)) t += '.';
+          return t.charAt(0).toUpperCase() + t.slice(1);
+        };
+        const [a, b] = D.presenters;
+        const out = [{ who: a, say: 'Coming up: ' + one(list[0]) }];
+        if (list[1]) out.push({ who: b, say: 'After that: ' + one(list[1]) + (list[2] ? ' And then: ' + one(list[2]) : '') });
+        return out;
+      }
+      function tidy(t) {
+        return String(t || '')
+          .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu, ' ~ ')
+          .replace(/\s*~\s*$/, '')
+          .replace(/([.!?])?\s*(~|\|)\s*/g, (m, p) => (p || '.') + ' ')
+          .replace(/\b([A-Z][A-Z'’-]{3,})\b/g, (w) => w.charAt(0) + w.slice(1).toLowerCase())
+          .replace(/^(Breaking|Watch|Live):\s*/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+      // The player is made as soon as YouTube's script is loaded, hidden, so the first video after
+      // the page opens starts as quickly as the rest (making it took a while on the office TV)
+      let playerReady = false;
+      let pendingLoad = null;
+      function makePlayer() {
+        player = new YT.Player('player', { width: 1500, height: 900,
+          playerVars: { autoplay: 1, mute: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
+          events: {
+            onReady: (e) => {
+              playerReady = true;
+              e.target.mute();
+              if (pendingLoad) { e.target.loadVideoById(pendingLoad); pendingLoad = null; applySound(); }
+            },
+            onStateChange: (e) => {
+              if (!cur) return;
+              if (e.data === 1) {
+                fails = 0; cur.started = true; $('video').classList.add('on'); applySound();
+                // a podcast's clip: its 20 s from when it starts playing
+                if (cur.v.clip && !cur.clipT) { const me2 = cur; cur.clipT = setTimeout(() => videoDone(me2), cur.v.clip * 1000); }
+                // the weather's shown once it's playing (cut short before that: it's still due)
+                if (cur.v.full) try { localStorage.setItem(WEATHER_AT, String(Date.now())); } catch (err) {}
+              }
+              if (e.data === 0) videoDone(cur);
+            },
+            // (gone, or not allowed embedded: that video, not this screen)
+            // (error 5, "can't play this one", too: the Met Office forecast gave it in a test browser 45 s in)
+            onError: (e) => {
+              if (!cur) return;
+              if ([5, 100, 101, 150].indexOf(e.data) >= 0) { bad.add(cur.v.id); tell('video not playable here', { video: cur.v.id, why: 'YouTube error ' + e.data }); }
+              else failed(cur.v, 'YouTube error ' + e.data);
+              notPlayed(cur);
+            },
+          },
+        });
+      }
+      function playVideo() {
+        while (plan.length && bad.has(plan[0].id)) plan.shift();
+        const v = plan.length ? plan.shift() : null;
+        if (!v || !ytReady) {
+          if (mode === 'video') { stopVideo(); return studio(); }
+          segEnd = now() + 30000; return next();
+        }
+        if (mode !== 'video') { inRow.clear(); keySound = null; }
+        inRow.add(v.id);
+        hide();
+        mode = 'video';
+        const me = cur = { v: v, started: false };
+        const p = played();
+        p[v.id] = Date.now();
+        for (const k of Object.keys(p)) if (p[k] < Date.now() - 14 * 86400e3) delete p[k];
+        try { localStorage.setItem(PLAYED, JSON.stringify(p)); } catch (e) {}
+        $('vch').textContent = v.channel || 'Video';
+        $('vtitle').textContent = v.title;
+        const ago = published(v.published);
+        $('vdate').textContent = ago ? 'Published ' + ago : '';
+        $('vdate').classList.toggle('on', !!ago);
+        $('vqr').classList.toggle('on', !v.full);
+        if (!v.full) $('vqr').querySelector('img').src = `/ssn/qr/${encodeURIComponent(v.id)}.svg`;
+        $('now').textContent = v.channel || 'Video';
+        const want = { videoId: v.id, startSeconds: v.start || 0 };
+        if (player && playerReady) {
+          player.loadVideoById(want);
+          applySound();
+        } else {
+          pendingLoad = want; // (the player's still getting ready: it plays this once it is)
+          if (!player) makePlayer();
+        }
+        later(() => videoDone(me), (v.full ? WEATHER_MAX_S : v.clip ? v.clip + 20 : D.video_s || 150) * 1000); // (the weather: to its end)
+        // Nothing's playing after 15 s (blocked, or no network)
+        setTimeout(() => { if (cur === me && mode === 'video' && !me.started) { failed(v, "didn't start in 15 s"); notPlayed(me); } }, 15000);
+      }
+      // That one's over: the next in the run, or back to the studio
+      function videoDone(me) {
+        if (cur !== me || mode !== 'video') return;
+        if (plan.length && canVideo()) return playVideo();
+        stopVideo();
+        studio();
+      }
+      // That one didn't play: the next in the run if one's played already (this screen can play
+      // them), else the stories in its place, where there are some
+      function notPlayed(me) {
+        if (cur !== me || mode !== 'video') return;
+        const any = $('video').classList.contains('on');
+        if (any && plan.length && canVideo()) return playVideo();
+        stopVideo();
+        if (!any && (D.stories || []).length) playStories(); else studio();
+      }
+      function stopVideo() {
+        cur = null;
+        plan = [];
+        // The run's over: muted again (a sound on from before now no longer counts)
+        runEnd = (D && D.now) || 0;
+        keySound = null;
+        applySound();
+        $('video').classList.remove('on');
+        try { player && player.stopVideo(); } catch (e) {}
+      }
+
+      // --- the stories: headlines with their pictures (BBC News, BBC Sport, Sky Sports News) ---
+      const STORY_MS = 11000;
+      const STORIES_N = 5;
+      const shownAt = {}; // headline -> when it was last shown here
+      let stShown = 0;
+      let stSlot = 0;
+
+      function pickStories() {
+        // Round the feeds, each one's newest not shown lately first
+        const by = {};
+        for (const s of D.stories || []) (by[s.source] = by[s.source] || []).push(s);
+        const feeds = Object.keys(by);
+        for (const f of feeds) by[f].sort((a, b) => (shownAt[a.title] || 0) - (shownAt[b.title] || 0) || (b.published || 0) - (a.published || 0));
+        const out = [];
+        for (let i = 0; out.length < STORIES_N && i < STORIES_N * 3; i++) {
+          const f = by[feeds[(stShown + i) % feeds.length]];
+          if (f && f.length) out.push(f.shift());
+        }
+        stShown++;
+        return out;
+      }
+
+      function playStories() {
+        const list = pickStories();
+        if (!list.length) { segEnd = now() + 30000; return studio(); }
+        hide();
+        mode = 'stories';
+        $('now').textContent = 'Headlines';
+        $('stories').classList.add('on');
+        showStory(list, 0);
+      }
+
+      function showStory(list, i) {
+        if (mode !== 'stories') return;
+        const s = list[i];
+        if (!s) { stopStories(); return studio(); }
+        const el = $(stSlot++ % 2 ? 'stB' : 'stA');
+        const other = el.id === 'stA' ? $('stB') : $('stA');
+        const img = new Image();
+        let gone = false;
+        const go = () => {
+          if (gone || mode !== 'stories') return;
+          gone = true;
+          shownAt[s.title] = Date.now();
+          const bbc = /^bbc/i.test(s.source || '');
+          el.innerHTML = `<img alt="" src="${esc(s.image)}"><div class="shade"></div><div class="words"><span class="src${bbc ? ' bbc' : ''}">${esc(s.source)}</span>` +
+            `<h3>${esc(s.title)}</h3>${s.summary ? `<p>${esc(s.summary)}</p>` : ''}</div>`;
+          el.classList.remove('on');
+          void el.offsetWidth;
+          el.classList.add('on');
+          other.classList.remove('on');
+          later(() => showStory(list, i + 1), STORY_MS);
+        };
+        img.onload = go;
+        img.onerror = () => { if (!gone) { gone = true; shownAt[s.title] = Date.now(); showStory(list, i + 1); } }; // (no picture: the next one)
+        img.src = s.image;
+        setTimeout(() => { if (!gone) img.onerror(); }, 8000);
+      }
+
+      function stopStories() {
+        $('stories').classList.remove('on');
+        for (const id of ['stA', 'stB']) $(id).classList.remove('on');
+      }
+
+      // --- the panel down the right ---
+      const fmtT = (iso) => (iso || '').slice(11, 16);
+      const hhmm = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      function ago(t) {
+        const m = Math.round((now() - t * 1000) / 60000);
+        if (m < 60) return m <= 1 ? 'Just now' : `${m} min ago`;
+        const d = new Date(t * 1000), today = new Date(now());
+        return (d.toDateString() === today.toDateString() ? 'Today ' : d.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ') + hhmm(t);
+      }
+      function card(title, sub, body) {
+        return `<h2>${esc(title)}</h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${body}`;
+      }
+      function row(l, r, cls, n) {
+        return `<div class="row${cls ? ' ' + cls : ''}">${n != null ? `<span class="n">${esc(n)}</span>` : ''}<span class="l">${esc(l)}</span><span class="r">${esc(r)}</span></div>`;
+      }
+      // The matches on now: football-data's, or if it hasn't noticed yet, the fixtures ESPN says have
+      // kicked off (core/ssn_goals.py with_scores: "now" has the score and "37'", "HT" or "FT")
+      function liveNow(f) {
+        if ((f.live || []).length) return f.live;
+        return (f.fixtures || []).filter((m) => m.now && m.now.live).map((m) => Object.assign({}, m, { score: { home: m.now.home, away: m.now.away }, minute: null, detail: m.now.detail }));
+      }
+      const CARDS = [
+        function table() {
+          const t = D.football && D.football.table;
+          if (!t || !(t.rows || []).length) return null;
+          return card('Table', 'Premier League', '<div class="rows">' + t.rows.slice(0, 10).map((r) => row(r.team, r.points, /arsenal/i.test(r.team) ? 'hi' : '', r.pos)).join('') + '</div>');
+        },
+        function scores() {
+          const f = D.football;
+          if (!f) return null;
+          const live = liveNow(f);
+          const list = (live.length ? live : f.results || []).slice(0, 7);
+          if (!list.length) return null;
+          const sc = (m) => `<div class="score"><span class="h">${esc(m.home_tla || m.home)}</span><span class="s${live.length ? ' live' : ''}">${m.score ? esc(m.score.home + '-' + m.score.away) : 'v'}</span><span>${esc(m.away_tla || m.away)}</span></div>`;
+          return card(live.length ? 'Live' : 'Results', live.length ? 'Latest scores' : 'Latest results', list.map(sc).join(''));
+        },
+        function fixtures() {
+          const f = D.football;
+          const list = ((f && f.fixtures) || []).slice(0, 7);
+          if (!list.length) return null;
+          const day = (u) => new Date(u).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + new Date(u).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+          // Kicked off: the score now and the minute (or HT, FT) in place of the time
+          const when = (m) => m.now ? `${m.now.home}-${m.now.away}${m.now.detail ? ' ' + m.now.detail : ''}` : day(m.utc);
+          const html = list.map((m) => row(`${m.home_tla || m.home} v ${m.away_tla || m.away}`, when(m))
+            .replace('<span class="r">', m.now && m.now.live ? '<span class="r lv">' : '<span class="r">')).join('');
+          return card('Coming up', 'Fixtures', '<div class="rows">' + html + '</div>');
+        },
+        function weather() {
+          const w = D.weather;
+          if (!w || !w.current) return null;
+          const hrs = (w.hourly || []).filter((_, i) => i % 2 === 0).slice(0, 5);
+          return card('Weather', `Feels like ${w.current.feels_like}° · wind ${w.current.wind} ${(w.units || {}).wind || 'mph'}`,
+            `<div class="big">${esc(w.current.temp)}°</div><div class="rows">` + hrs.map((h) => row(fmtT(h.time), `${h.temp}° · ${h.pop}%`)).join('') + '</div>');
+        },
+        function prayer() {
+          const day = D.prayer && (D.prayer.days || [])[0];
+          if (!day) return null;
+          const hm = D.local_hhmm || '';
+          const nxt = day.prayers.find((p) => p.start > hm && p.id !== 'sunrise');
+          return card('Prayer', 'Today’s times', '<div class="rows">' + day.prayers.map((p) => row(p.name, p.start + (p.jamaat ? ' · ' + p.jamaat : ''), p === nxt ? 'hi' : '')).join('') + '</div>');
+        },
+        function travel() {
+          const t = D.travel;
+          if (!t || !(t.tube || []).length) return null;
+          const badL = t.tube.filter((l) => l.level && l.level !== 'good');
+          const COL = { minor: '#ffb300', severe: '#ff3b3b', closed: '#ff3b3b' };
+          if (!badL.length) return card('Tube', 'Line status', '<div class="big" style="font-size:70px">Good service</div><div class="note">on every line.</div>');
+          return card('Tube', 'Line status', '<div class="rows">' + badL.slice(0, 9).map((l) => `<div class="row"><span class="dot" style="background:${COL[l.level] || '#ffb300'}"></span><span class="l">${esc(l.name)}</span><span class="r" style="font-size:21px">${esc(l.status)}</span></div>`).join('') + '</div>' +
+            `<div class="note" style="margin-top:16px">Good service on the other ${t.tube.length - badL.length} lines.</div>`);
+        },
+        function trains() {
+          const rl = D.travel && D.travel.rail;
+          if (!rl || (!(rl.lines || []).length && !(rl.departures || []).length)) return null;
+          const COL = { good: '#3ddc84', minor: '#ffb300', severe: '#ff3b3b', closed: '#ff3b3b' };
+          const st = (rl.lines || []).map((l) => `<div class="row"><span class="dot" style="background:${COL[l.level] || '#ffb300'}"></span><span class="l">${esc(l.name)}</span><span class="r" style="font-size:21px">${esc(l.status)}</span></div>`).join('');
+          const dep = (rl.departures || []).slice(0, 6).map((d) => {
+            const late = d.cancelled ? 'Cancelled' : d.expected && d.expected !== 'On time' ? d.expected : '';
+            return `<div class="row"><span class="r" style="width:84px">${esc(d.due)}</span><span class="l">${esc(d.destination)}</span><span class="r" style="font-size:21px${late ? ';color:#ffb300' : ''}">${esc(late || (d.platform ? 'Plat ' + d.platform : ''))}</span></div>`;
+          }).join('');
+          return card('Trains', rl.station || 'Departures', '<div class="rows">' + st + '</div>' + (dep ? '<div class="rows" style="margin-top:18px;font-size:25px">' + dep + '</div>' : ''));
+        },
+        function buses() {
+          const stops = (D.travel && D.travel.buses) || [];
+          const rows = [];
+          for (const sp of stops) for (const r of sp.routes || []) {
+            const mins = (r.at || []).map((t) => Math.round((t * 1000 - now()) / 60000)).filter((m) => m >= 0).slice(0, 2);
+            if (!mins.length) continue;
+            const had = rows.find((x) => x.route === r.route && x.dest === r.destination); // (a route at two stops: once, the sooner)
+            if (!had) rows.push({ route: r.route, dest: r.destination, mins });
+            else if (mins[0] < had.mins[0]) had.mins = mins;
+          }
+          if (!rows.length) return null;
+          rows.sort((a, b) => a.mins[0] - b.mins[0]);
+          return card('Buses', 'Next from the nearby stops', '<div class="rows" style="font-size:25px">' + rows.slice(0, 9).map((r) =>
+            `<div class="row"><span class="r" style="width:70px;background:#e4032e;border-radius:4px;text-align:center;padding:0 4px">${esc(r.route)}</span><span class="l">${esc(r.dest)}</span><span class="r">${r.mins.map((m) => (m === 0 ? 'Due' : m + "'")).join(' · ')}</span></div>`).join('') + '</div>');
+        },
+        function rooms() {
+          const r = [];
+          for (const z of D.hive || []) r.push(row('Thermostat', `${z.current}° → ${z.target}°`, z.heating ? 'hi' : ''));
+          for (const z of ((D.zigbee || {}).rooms || []).filter((x) => !x.stale && x.temperature != null))
+            r.push(row(z.name, `${Math.round(z.temperature * 10) / 10}°` + (z.humidity != null ? ` · ${Math.round(z.humidity)}%` : '') + (z.steamy ? ' 💧' : '')));
+          if (!r.length) return null;
+          const a = D.assistant;
+          return card('Rooms', (D.hive || []).some((z) => z.heating) ? 'The heating is on' : 'Temperature · humidity',
+            '<div class="rows">' + r.slice(0, 9).join('') + '</div>' + (a && a.status ? `<div class="note" style="margin-top:16px">${esc(a.status)}</div>` : ''));
+        },
+        function house() {
+          const r = [];
+          for (const p of (D.people || []).slice(0, 5)) r.push(row(p.name, p.home ? p.room || 'Home' : 'Out', p.home ? '' : ''));
+          const sec = D.security;
+          if (sec) r.push(row('Alarm', sec.siren ? 'SOUNDING' : sec.armed ? (sec.night ? 'Set (night)' : 'Set') : 'Off', sec.siren ? 'hi' : ''));
+          const on = [];
+          for (const rm of D.lights || []) for (const l of rm.lamps || []) if (l.on) on.push(l.name);
+          r.push(row('Lamps on', on.length ? on.length + (on.length === 1 ? ' · ' + on[0] : '') : 'None'));
+          const ring = D.ring;
+          if (ring) {
+            const ding = (ring.events || []).find((e) => e.kind === 'ding');
+            if (ding) r.push(row('Doorbell', ago(ding.at)));
+            if (ring.drive && (ring.drive.cars || []).length) r.push(row('On the drive', ring.drive.cars.join(', ')));
+          }
+          const rn = D.rain;
+          if (rn) r.push(row('Outside', rn.raining ? 'Raining' : rn.wet_dry ? 'Wet' : 'Dry' + (rn.lux != null ? (rn.lux < 20 ? ' · dark' : ' · light') : '')));
+          if (!r.length) return null;
+          return card('House', 'Right now', '<div class="rows">' + r.slice(0, 10).join('') + '</div>');
+        },
+        function energy() {
+          const r = [];
+          const b = D.boiler;
+          if (b) {
+            const st = { dark: 'All well', temperature: 'Heating water', low: 'Says Lo: top up', pressure: 'Showing pressure', unclear: 'Unclear' }[b.state] || b.state;
+            r.push(row('Boiler', (b.low ? 'Low pressure' : st) + (b.bar != null ? ` · ${b.bar} bar` : ''), b.low ? 'hi' : ''));
+          }
+          const ws = D.week_stats || {};
+          if (ws.heating_h != null) r.push(row('Heating this week', `${Math.round(ws.heating_h)} h`));
+          for (const f of (D.energy && D.energy.fuels) || []) {
+            const d = (f.days || []).filter((x) => x.complete).slice(-1)[0];
+            if (d) r.push(row(f.fuel === 'gas' ? 'Gas' : 'Electricity', `${Math.round(d.kwh * 10) / 10} kWh` + (d.cost != null ? ` · £${(d.cost / 100).toFixed(2)}` : '')));
+          }
+          for (const ap of (D.zigbee || {}).appliances || []) {
+            if (ap.state && ap.state !== 'idle') r.push(row(ap.name, ap.state === 'running' ? 'Running' : ap.state, 'hi'));
+          }
+          for (const [k, v] of Object.entries(ws.runs || {})) r.push(row(k, `${v} runs`));
+          if (!r.length) return null;
+          return card('Energy', 'Use yesterday · runs this week', '<div class="rows">' + r.slice(0, 9).join('') + '</div>' + (b && b.left_h != null && !b.low ? `<div class="note" style="margin-top:16px">Boiler top-up due in about ${Math.round(b.left_h)} heating hours.</div>` : ''));
+        },
+        function latest() {
+          const lb = (D.logbook || []).filter((e) => e.icon !== 'motion').slice(0, 7); // (not every movement)
+          if (!lb.length) return null;
+          return card('Latest', 'From the logbook', '<div class="rows" style="font-size:23px">' + lb.map((e) => `<div class="row"><span class="r" style="width:74px;opacity:.75">${esc(hhmm(e.t))}</span><span class="l" style="white-space:normal">${esc(e.text)}</span></div>`).join('') + '</div>');
+        },
+        function today() {
+          const t = D.today || {};
+          const d = new Date(now());
+          const head = d.toLocaleDateString('en-GB', { weekday: 'long' });
+          const sub = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+          const r = [];
+          const w = D.weather || {};
+          const dy = (w.daily || [])[0];
+          if (w.current) r.push(row('Now', `${w.current.temp}° · feels ${w.current.feels_like}°`));
+          if (dy) r.push(row('Today', `${dy.low}–${dy.high}° · rain ${dy.pop}%`));
+          if (w.today && w.today.sunrise) r.push(row('Sun', `${fmtT(w.today.sunrise)} – ${fmtT(w.today.sunset)}`));
+          const day = D.prayer && (D.prayer.days || [])[0];
+          const nxt = day && day.prayers.find((p) => p.start > (D.local_hhmm || '') && p.id !== 'sunrise');
+          if (nxt) r.push(row('Next prayer', `${nxt.name} ${nxt.start}`));
+          const ev = t.is_tomorrow ? [] : t.events || [];
+          for (const e of ev.slice(0, 4)) r.push(row(e.title || e.summary || '', e.time || fmtT(e.start), 'hi'));
+          if (!ev.length) r.push(row('Calendar', 'Nothing on'));
+          for (const p of (t.parcels || []).slice(0, 2)) r.push(row('Parcel', p.title || p.text || p.from || 'Due'));
+          const f = D.football || {};
+          const ars = (f.live || []).concat(f.fixtures || []).find((m) => /arsenal/i.test(m.home + ' ' + m.away));
+          if (ars) r.push(row('Arsenal', ars.status === 'IN_PLAY' || ars.status === 'PAUSED' ? `${ars.home_tla} ${ars.score.home}-${ars.score.away} ${ars.away_tla}` :
+            `${/arsenal/i.test(ars.home) ? 'v ' + (ars.away_tla || ars.away) : '@ ' + (ars.home_tla || ars.home)} · ` + new Date(ars.utc).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + new Date(ars.utc).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })));
+          const tail = '';
+          const dont = (t.dont_forget || []).map((x) => x.text || x.title || x).filter(Boolean);
+          return card(head, sub, '<div class="rows">' + r.join('') + '</div>' + tail + (dont.length ? `<div class="note" style="margin-top:16px">Don’t forget: ${esc(dont.slice(0, 3).join(', '))}</div>` : ''));
+        },
+      ];
+      // Sport and the house in turn
+      const ORDER = ['today', 'table', 'house', 'scores', 'rooms', 'travel', 'weather', 'trains', 'fixtures', 'energy', 'buses', 'prayer', 'latest'];
+      CARDS.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
+      let cardIx = -1;
+      function cards() {
+        const side = $('side');
+        for (let k = 0; k < CARDS.length; k++) {
+          cardIx = (cardIx + 1) % CARDS.length;
+          let html = null;
+          try { html = CARDS[cardIx](); } catch (e) { html = null; }
+          if (!html) continue;
+          const old = side.querySelector('.card.on');
+          const el = document.createElement('div');
+          el.className = 'card';
+          el.innerHTML = html;
+          side.appendChild(el);
+          void el.offsetWidth;
+          el.classList.add('on');
+          if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
+          break;
+        }
+        setTimeout(cards, CARD_MS);
+      }
+
+      // --- the headline bar ---
+      let heads = [];
+      let headIx = 0;
+      let hotUntil = 0;
+      function buildHeads() {
+        const out = [];
+        for (const a of D.alerts || []) out.push({ label: 'Alert', hot: true, t: a.title, d: a.detail });
+        const f = D.football;
+        const lv = f ? liveNow(f) : [];
+        if (lv.length) {
+          for (let i = 0; i < lv.length; i += 2)
+            out.push({ label: 'Football', t: 'Live scores:', d: lv.slice(i, i + 2).map((m) => `${esc(m.home)} <em>${m.score ? m.score.home + '-' + m.score.away : ''}</em> ${esc(m.away)}${m.minute ? ` (${m.minute}')` : m.detail ? ` (${esc(m.detail)})` : ''}`).join(' · '), html: true });
+        } else if (f && (f.results || []).length) {
+          out.push({ label: 'Football', t: 'Premier League - latest results:', d: f.results.slice(0, 2).map((m) => `${m.home} <em>${m.score ? m.score.home + '-' + m.score.away : ''}</em> ${m.away}`).join(' · '), html: true });
+        }
+        const n = D.news || {};
+        const LBL = { football: 'Football', cricket: 'Cricket', sport: 'Sport', news: 'News' };
+        // Regular news first, cricket last (and least)
+        const HOW_MANY = { news: 4, sport: 3, football: 3, cricket: 1 };
+        for (const k of ['news', 'sport', 'football', 'cricket']) for (const it of ((n[k] || {}).items || []).slice(0, HOW_MANY[k])) out.push({ label: LBL[k], t: it.title, d: it.summary });
+        const t = D.travel;
+        if (t) {
+          const badL = (t.tube || []).filter((l) => l.level && l.level !== 'good');
+          out.push(badL.length ? { label: 'Travel', t: `Tube: ${badL.map((l) => l.name + ' ' + String(l.status).toLowerCase()).slice(0, 3).join(', ')}`, d: badL[0].reason || '' } : { label: 'Travel', t: 'Tube: good service on all lines', d: '' });
+        }
+        const w = D.weather && D.weather.current;
+        if (w) out.push({ label: 'Weather', t: `${D.location || ''}: ${w.temp}°C, feels like ${w.feels_like}°`, d: `Wind ${w.wind} mph · humidity ${w.humidity}%` });
+        const day = D.prayer && (D.prayer.days || [])[0];
+        if (day) {
+          const nxt = day.prayers.find((p) => p.start > (D.local_hhmm || '') && p.id !== 'sunrise');
+          if (nxt) out.push({ label: 'Prayer', t: `Next: ${nxt.name} at ${nxt.start}`, d: nxt.jamaat ? `Jamaat ${nxt.jamaat}` + (D.prayer.source ? ` · ${D.prayer.source}` : '') : '' });
+        }
+        for (const z of D.hive || []) out.push({ label: 'Heating', t: `Inside ${z.current}°, set to ${z.target}°`, d: z.heating ? 'The boiler is firing' : 'The boiler is resting' });
+        return out;
+      }
+      function showHead(h) {
+        $('label').textContent = h.label;
+        $('label').classList.toggle('hot', !!h.hot);
+        $('h1').innerHTML = h.html && !h.d ? h.t : esc(h.t);
+        $('h2').innerHTML = h.html ? h.d : esc(h.d || '');
+      }
+      function headlines() {
+        if (now() >= hotUntil) {
+          if (headIx % Math.max(1, heads.length) === 0) heads = buildHeads();
+          if (heads.length) showHead(heads[headIx++ % heads.length]);
+        }
+        setTimeout(headlines, HEAD_MS);
+      }
+      // A hot line takes the bar while it's said, and a little after
+      function breaking(item) {
+        const l = item.line;
+        if (!l) return;
+        showHead({ label: l.kind === 'GOAL' ? 'Goal!' : 'Breaking', hot: true, t: l.text.length > 90 ? l.text.slice(0, 88) + '…' : l.text, d: l.text.length > 90 ? '…' + l.text.slice(88) : '' });
+        hotUntil = now() + 20000;
+      }
+
+      // --- the ticker ---
+      let tickX = 0;
+      let tickW = 0;
+      let lastFrame = 0;
+      function tickText() {
+        const parts = [];
+        const lines = (D.lines || []).filter((l) => l.t * 1000 > now() - 12 * 3600e3).slice(-25).reverse();
+        for (const l of lines) parts.push(`${new Date(l.t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} ${(LABEL[l.kind] || l.kind).replace(/!$/, '')}: ${l.text}`);
+        const n = D.news || {};
+        for (const k of ['sport', 'news']) for (const it of ((n[k] || {}).items || []).slice(0, 4)) parts.push(it.title);
+        return parts.length ? parts : ['Welcome to the house news'];
+      }
+      function ticker() {
+        const el = $('tick');
+        el.innerHTML = tickText().map((p) => `<span>${esc(p)}</span>`).join('');
+        tickW = el.scrollWidth;
+        tickX = $('ticker').offsetWidth;
+        lastFrame = 0;
+        requestAnimationFrame(frame);
+      }
+      function frame(ts) {
+        if (lastFrame) tickX -= ((ts - lastFrame) / 1000) * TICK_PX_S;
+        lastFrame = ts;
+        if (tickX < -tickW) return ticker(); // round again, with the latest
+        $('tick').style.transform = `translateX(${tickX.toFixed(1)}px)`;
+        requestAnimationFrame(frame);
+      }
+
+      // --- the clock, going back, and a fresh start each night ---
+      function clock() {
+        const d = new Date(now());
+        $('clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        if (d.getHours() === 4 && d.getMinutes() === 0 && performance.now() > 120000) location.reload();
+      }
+      setInterval(clock, 1000);
+      clock();
+      if (BACK) {
+        $('logo').style.cursor = 'pointer';
+        $('logo').onclick = () => (location.href = BACK);
+        let idle = Date.now();
+        addEventListener('pointerdown', () => (idle = Date.now()));
+        // (sent by the kitchen's rotation, ?view=1: that says when to go, view.js)
+        if (!MATCH && !/[?&]view=1\b/.test(location.search)) setInterval(() => { if (Date.now() - idle > BACK_MIN * 60000) location.href = BACK; }, 30000);
+      }
+      poll();
+    </script>
+    <script src="/view.js"></script>
+  </body>
+</html>

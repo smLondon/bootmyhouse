@@ -21,7 +21,13 @@ does, for 10 minutes.
     GET /api/car?v=<what it has>  ->  {"v", "house", "alarm", "events": [{"w", "c", "x", "a"?, "r"?}, ...]}
                                        or {"v", "same": 1} when nothing's changed (it asks every 15 s
                                        over mobile data)
+    POST /api/car?v=...  {"live"?: {...}, "trip"?: {...}}  ->  the same, plus "got": the trip's id
+                                       (the car's OBD readings and finished trips: providers/trips.py)
     GET /api/car/settings, PUT /api/car/settings {"on": bool, "hours"?: n}   (admin)
+
+Switched off, the car's trips are still taken from the home Wi-Fi (never over Funnel): the answer is
+then {"off": 1, "got"?: id}, and the display shows it's switched off as before. So trips reach the
+Pi once the car's back on the drive, without the house's stream being open to the internet.
 
 The lines are the DOS dashboard's (core/stream.py, as on the office TV; since 27 Dec 2026, before
 that the logbook's). w is when ("14:02", or "Mon 21:10" before today; "" for a new day's line), c
@@ -52,6 +58,67 @@ from .storage import load_json, save_private_json
 log = logging.getLogger(__name__)
 
 SETTINGS_PATH = DATA_DIR / "car.json"
+WIFI_PATH = DATA_DIR / "car_wifi.jsonl"  # the display's Wi-Fi drop record (wifi_record), newest last
+WIFI_KEEP = 300
+
+# The ESP32 Wi-Fi driver's reasons for letting go, the ones that come up
+WIFI_REASONS = {
+    2: "its login expired", 3: "the network said goodbye", 4: "idle too long", 6: "not logged in",
+    7: "not joined", 15: "the password handshake timed out", 200: "lost the signal (no beacon)",
+    201: "network gone", 202: "password refused", 203: "join refused", 204: "handshake timed out",
+    205: "connection failed",
+}
+# esp_reset_reason()
+STARTS = {1: "power on", 3: "a restart", 4: "a crash", 5: "a hang", 6: "a hang", 7: "a hang", 9: "a power dip"}
+# HTTPClient's own (negative) codes
+HTTP_ERRORS = {-1: "couldn't connect", -2: "send failed", -3: "send failed", -4: "not connected",
+               -5: "connection lost", -6: "no stream", -8: "too little memory", -11: "timed out"}
+
+
+def wifi_words(e: dict[str, Any]) -> str:
+    k, r = e.get("k"), int(e.get("r") or 0)
+    if k == "dropped":
+        what = f"the Wi-Fi let go: {WIFI_REASONS.get(r, f'reason {r}')}"
+    elif k == "no Pi":
+        what = "on the Wi-Fi, but no answer from the Pi for 45 s"
+    elif k == "ask failed":
+        what = f"an ask failed with the Wi-Fi up: {HTTP_ERRORS.get(r, f'HTTP {r}')}"
+    elif k == "start":
+        what = f"started ({STARTS.get(r, f'reason {r}')})"
+    else:
+        what = f"{k} {r}"
+    net = f" on {e['net']}" if e.get("net") else ""
+    rssi = f", signal {e['rssi']} dBm" if e.get("rssi") else ""
+    return what + net + rssi
+
+
+def wifi_record(items: list[Any]) -> int:
+    """The display's Wi-Fi drop record: logged and kept. Returns how many it took (the display then
+    forgets them)."""
+    got = []
+    for e in items[:20]:
+        if not isinstance(e, dict):
+            continue
+        e = {k: e.get(k) for k in ("t", "up", "k", "net", "r", "rssi")}
+        e["words"] = wifi_words(e)
+        e["got"] = round(time.time())
+        when = datetime.fromtimestamp(e["t"]).strftime("%d %b %H:%M:%S") if e.get("t") else f"{e.get('up')} s after starting"
+        log.info("car: Wi-Fi record %s: %s", when, e["words"])
+        got.append(e)
+    if got:
+        try:
+            old = WIFI_PATH.read_text().splitlines()[-WIFI_KEEP:] if WIFI_PATH.exists() else []
+            WIFI_PATH.write_text("\n".join(old + [json.dumps(g) for g in got]) + "\n")
+        except OSError as err:
+            log.warning("car: couldn't keep the Wi-Fi record: %s", err)
+    return len(items[:20])
+
+
+def wifi_recent(n: int = 10) -> list[dict[str, Any]]:
+    try:
+        return [json.loads(l) for l in WIFI_PATH.read_text().splitlines()[-n:]]
+    except (OSError, ValueError):
+        return []
 EVENTS = 30  # how many it's sent
 HOURS = 24  # from how far back
 TEXT_MAX = 110  # characters: the screen shows two lines of the newest, one of the rest
@@ -84,14 +151,15 @@ def _refuse() -> HTTPException:
     return HTTPException(404, "Not Found")
 
 
-def require_car(request: Request) -> None:
-    """The car's key, and only while it's switched on. Everything else gets 404."""
+def require_car(request: Request, off_ok: bool = False) -> None:
+    """The car's key, and only while it's switched on (off_ok: or at home). Everything else gets 404."""
     now = time.time()
     _failures[:] = [t for t in _failures if now - t < FAILURES_WINDOW]
     token = os.environ.get("CAR_TOKEN", "")
     header = request.headers.get("authorization", "")
     given = header[7:].strip() if header.lower().startswith("bearer ") else ""
-    if len(_failures) >= FAILURES_ALLOWED or not token or not enabled():
+    at_home = not request.headers.get("tailscale-funnel-request")
+    if len(_failures) >= FAILURES_ALLOWED or not token or not (enabled() or (off_ok and at_home)):
         raise _refuse()
     if not secrets.compare_digest(given.encode(), token.encode()):
         _failures.append(now)
@@ -192,6 +260,35 @@ def car(request: Request, v: str = ""):
     return {"v": body["v"], "same": 1} if v == body["v"] else body
 
 
+class CarPost(BaseModel):
+    live: dict[str, Any] | None = None  # the car's readings now (OBD)
+    trip: dict[str, Any] | None = None  # a finished trip
+    wifi: list[Any] | None = None  # the display's Wi-Fi drop record (wifi_record)
+
+
+@router.post("")
+def car_post(body: CarPost, request: Request, v: str = ""):
+    """The usual ask, with the car's readings and a finished trip (providers/trips.py)."""
+    require_car(request, off_ok=True)
+    from ..providers import trips
+
+    p = trips.provider()
+    got, extra = None, {}
+    if p:
+        if body.live:
+            # the car's fuel (older cars don't say), its range per 1% of fuel, the cheapest near home when low
+            extra.update(p.for_display(p.live(body.live)))
+        if body.trip:
+            got = p.add_trip(body.trip)
+    if got:
+        extra["got"] = got
+    if body.wifi:
+        extra["wifi_got"] = wifi_record(body.wifi)
+    if not enabled():  # at home, switched off: the trip's taken, nothing else is said
+        return {"off": 1, **extra}
+    return {**car(request, v), **extra}
+
+
 class CarSettings(BaseModel):
     on: bool
     hours: float | None = None  # on for this long, then off by itself
@@ -199,7 +296,7 @@ class CarSettings(BaseModel):
 
 @router.get("/settings", dependencies=admin)
 def get_settings():
-    return {**settings(), "token_set": bool(os.environ.get("CAR_TOKEN")), "seen": _seen.get("t"), "seen_via": _seen.get("via")}
+    return {**settings(), "token_set": bool(os.environ.get("CAR_TOKEN")), "seen": _seen.get("t"), "seen_via": _seen.get("via"), "wifi": wifi_recent()}
 
 
 @router.put("/settings", dependencies=admin)

@@ -1665,8 +1665,27 @@
         const text = b
           ? `Boiler topped up ${esc(when)}: ${Math.round(b.since_h)} h of heating since` + (b.before_h ? ` (last time it lasted ${Math.round(b.before_h)} h)` : '')
           : 'No boiler top-up recorded yet';
-        return `<div class="between" style="margin-top: 12px"><p class="muted" style="margin: 0">${text}</p>
+        return cameraLine() + `<div class="between" style="margin-top: 12px"><p class="muted" style="margin: 0">${text}</p>
           <button id="boiler-topped" style="flex: none; margin-left: 10px">Topped up</button></div>`;
+      }
+      // The boiler camera in the loft (backend/core/boilercam.py): the pressure off its latest photo.
+      function cameraLine() {
+        const c = data.boilercam;
+        if (!c) return '';
+        const at = (t) => new Date(t * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        const said = {
+          dark: 'display off: all well',
+          temperature: `showing the water temperature: all well`,
+          pressure: 'showing the pressure',
+          low: 'says Lo: the pressure is low',
+          unclear: `couldn't tell (${esc(c.shown || '')})`,
+        }[c.state] || esc(c.shown || '');
+        let text = `Boiler camera ${esc(at(c.photo_at))}: ${c.low ? `<b style="color: var(--bad)">${said}</b>` : said}`;
+        if (c.bar != null) text += `. Pressure ${c.bar.toFixed(1)} bar${c.at !== c.photo_at ? ` (${esc(at(c.at))})` : ''}`;
+        if (c.left_h != null) text += `. Falls ${c.per_100h} bar per 100 h of heating: about ${Math.round(c.left_h)} h until ${c.warn_below} bar`;
+        if (c.quiet) text += '. The camera has gone quiet: its power bank?';
+        const link = c.photo ? ` <a href="/api/boilercam/photo/${encodeURIComponent(c.photo)}" target="_blank" rel="noopener">Photo</a>` : '';
+        return `<p class="muted" style="margin: 12px 0 0">${text}${link}</p>`;
       }
       async function toppedUp(btn) {
         if (!confirm('Record that the boiler was topped up just now?')) return;
@@ -2017,7 +2036,7 @@
         const el = $('tv');
         el.hidden = !tvs.length;
         if (!tvs.length) return;
-        const what = (t) => (!t.on ? 'off' : t.playing ? [t.playing.app, t.playing.title, t.playing.subtitle].filter(Boolean).join(': ') : t.dashboard ? (t.view === 'dos' ? 'showing the DOS dashboard' : t.view === 'teletext' ? 'showing Teletext / Ceefax' : 'showing the dashboard') : 'on');
+        const what = (t) => (!t.on ? 'off' : t.playing ? [t.playing.app, t.playing.title, t.playing.subtitle].filter(Boolean).join(': ') : t.dashboard ? (t.view === 'dos' ? 'showing the DOS dashboard' : t.view === 'teletext' ? 'showing Teletext / Ceefax' : t.view === 'ssn' ? 'showing the sports news' : 'showing the dashboard') : 'on');
         const name = (t) => (t.kind === 'lg' ? 'The LG TV' : t.can_power ? 'The Office TV' : esc(t.name));
         el.innerHTML =
           '<h2>TV</h2>' +
@@ -2025,19 +2044,33 @@
             .map((t) => {
               const power = t.kind === 'lg' || t.can_power;
               const b = (w, label) => `<button data-tv="${esc(t.id)}" data-do="${w}">${label}</button>`;
-              const views = t.can_power ? [t.view && t.view !== 'normal' ? b('normal', 'Normal') : '', t.view !== 'dos' ? b('dos', 'DOS') : '', t.view !== 'teletext' ? b('teletext', 'Teletext') : ''].filter(Boolean).join(' ') : '';
-              const btns = [power && !t.on ? b('show', 'Turn on') : '', t.on && !t.dashboard ? b('show', 'Dashboard') : '', t.can_power ? b('playstation', 'PlayStation') : '', views, power && t.on ? b('off', 'Turn off') : ''].join(' ');
+              const views = t.can_power ? [t.view && t.view !== 'normal' ? b('normal', 'Normal') : '', t.view !== 'dos' ? b('dos', 'DOS') : '', t.view !== 'teletext' ? b('teletext', 'Teletext') : '', t.view !== 'ssn' ? b('ssn', 'Sports news') : ''].filter(Boolean).join(' ') : '';
+              // The sports news videos' sound (muted again after each run of videos)
+              const snd = t.on && t.dashboard && t.view === 'ssn' ? `<button data-snd="1">Sound on</button> <button data-snd="0">Mute</button>` : '';
+              const btns = [power && !t.on ? b('show', 'Turn on') : '', t.on && !t.dashboard ? b('show', 'Dashboard') : '', t.can_power ? b('playstation', 'PlayStation') : '', views, snd, power && t.on ? b('off', 'Turn off') : ''].join(' ');
               return `<div class="between"><p class="sub">${name(t)}: ${esc(what(t))}</p><span>${btns}</span></div>`;
             })
             .join('');
+        el.querySelectorAll('button[data-snd]').forEach(
+          (b) =>
+            (b.onclick = async () => {
+              const on = b.dataset.snd === '1';
+              try {
+                await api('/api/ssn/sound', { method: 'POST', body: JSON.stringify({ on }) });
+                toast(on ? 'Sound on: for the videos playing now, or the next ones' : 'The videos are muted');
+              } catch (e) {
+                toast(e.message, true);
+              }
+            }),
+        );
         el.querySelectorAll('button[data-tv]').forEach(
           (b) =>
             (b.onclick = async () => {
               el.querySelectorAll('button').forEach((x) => (x.disabled = true));
-              toast(b.dataset.do === 'off' ? 'Switching the TV off…' : ['dos', 'teletext', 'normal'].includes(b.dataset.do) ? 'Switching the dashboard…' : 'Switching the TV on… (half a minute)');
+              toast(b.dataset.do === 'off' ? 'Switching the TV off…' : ['dos', 'teletext', 'ssn', 'normal'].includes(b.dataset.do) ? 'Switching the dashboard…' : 'Switching the TV on… (half a minute)');
               try {
                 await api(`/api/tv/${encodeURIComponent(b.dataset.tv)}/${b.dataset.do}`, { method: 'POST' });
-                toast({ show: 'On the TV: the dashboard', playstation: 'TV on the PlayStation', off: 'TV off', dos: 'The TV shows the DOS dashboard', teletext: 'The TV shows Teletext / Ceefax', normal: 'The TV shows the normal dashboard' }[b.dataset.do]);
+                toast({ show: 'On the TV: the dashboard', playstation: 'TV on the PlayStation', off: 'TV off', dos: 'The TV shows the DOS dashboard', teletext: 'The TV shows Teletext / Ceefax', ssn: 'The TV shows the sports news', normal: 'The TV shows the normal dashboard' }[b.dataset.do]);
               } catch (e) {
                 toast(e.message, true);
               }

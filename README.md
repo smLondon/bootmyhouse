@@ -2,6 +2,8 @@
 
 The software behind [@bootmyhouse](https://www.instagram.com/bootmyhouse/): a family's home dashboard and smart home, run from one Raspberry Pi. It started as a screen on the wall that cycles through the calendar, the weather and the trains. It grew into the house's brain: it runs the lamps and the heating, the doorbell and the alarm, and the screens all over the house, from a 1990s DOS terminal on the office TV to an "OK to wake" clock in the kids' room.
 
+![The Teletext dashboard's pages, a doorbell ring, then the DOS dashboard booting up and showing the day's events (demo mode, made-up names)](docs/housefax.gif)
+
 Everything here runs at home, on the house's own network. The only things that go out to the internet are what each data source needs.
 
 > This is a working copy of one family's setup, published as it is. It isn't a product. Expect to read the code and change it for your own home: device names, which services you use, what goes on which screen. Personal details have been taken out, and the names in examples are made up.
@@ -9,7 +11,7 @@ Everything here runs at home, on the house's own network. The only things that g
 ## What it does
 
 **Screens**
-- **The wall dashboard** (`frontend/`). A full-screen rotation of calendar, Today, travel, prayer times, weather, birthdays, shopping, football, news, photos, music, and the house in 3D with its lights, movement, temperatures, TV and doorbell. It runs in Chromium kiosk mode, on a TV's browser or on an old tablet. Sizes scale with the screen height, so it looks the same at 720p and 4K. A second, compiled-down build keeps it working on old browsers: LG webOS, Fire tablets, an iPad 4 on iOS 10.
+- **The wall dashboard** (`frontend/`). A full-screen rotation of calendar, Today, travel, prayer times, weather, birthdays, shopping, what's in the loft (one tap when a thing runs out), the car's trips (from an OBD adapter: each trip's fuel cost at the local station's price that day, every control unit's fault codes), football, news, photos, music, and the house in 3D with its lights, movement, temperatures, TV and doorbell. It runs in Chromium kiosk mode, on a TV's browser or on an old tablet. Sizes scale with the screen height, so it looks the same at 720p and 4K. A second, compiled-down build keeps it working on old browsers: LG webOS, Fire tablets, an iPad 4 on iOS 10.
 - **The DOS dashboard** (`/dos`). The house's goings-on as a scrolling MS-DOS screen, with a 486 boot sequence: who came home, the doorbell, the heating, the dishwasher finishing, goals, local news.
 - **The Teletext dashboard** (`/teletext`). The same, as a 1980s Ceefax service: numbered pages, a carousel and coloured buttons.
 - **The phone pages** (`/home`, `/phone`). The house from a phone: rooms, lamps, heating, cameras, the doorbell, away mode, stats and the logbook.
@@ -33,7 +35,7 @@ Everything here runs at home, on the house's own network. The only things that g
 | `bedside` | ESP32-2432S028R ("CYD", 2.8") | A bedside clock with the next alarm, the weather and the house |
 | `kidsroom` | ESP32-4848S040 (4" square) | An "OK to wake" clock and the children's day: school kit, countdowns, the weather and what to wear |
 | `office` | JC3248W535 (3.5") | A desk panel: the house, the heating and the lamps |
-| `car` | ESP32-2432S028R | The DOS stream in the car, on a phone's hotspot, over Tailscale Funnel |
+| `car` | ESP32-2432S028R | The DOS stream in the car, on a phone's hotspot, over Tailscale Funnel; with an OBD adapter (Bluetooth LE), an 80s-style dashboard of the car's gauges, and every trip sent home |
 | `flightradar` | ESP32-2432S028R | The planes flying overhead (adsb.lol) |
 | `listener` | Any ESP32 | Bluetooth listeners: which room everyone's in, from the phones' beacons (display only) |
 | `speaker` | ESP32-S3 audio board | A patch for the open-source xiaozhi firmware, so it talks only to the Pi |

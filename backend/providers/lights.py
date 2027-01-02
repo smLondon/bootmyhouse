@@ -1358,7 +1358,7 @@ class Lights(Provider):
                 if app not in IDLE_APPS:
                     log.info("lights: athaan for %s: the %s Chromecast's showing %s: left alone", name, room_name, app)
                     return
-                await tvp.command(tv_id, "show")  # the input (AV, 5), then the dashboard
+                await tvp.command(tv_id, "show", athaan=True)  # the input (AV, 5), then the dashboard (the normal one)
                 log.info("lights: athaan for %s: the %s TV switched to the dashboard", name, room_name)
                 return
             no_wake = (tvp.settings.get("athaan_no_wake") or ATHAAN_NO_WAKE)
@@ -1372,7 +1372,7 @@ class Lights(Provider):
             if not came_on:
                 raise RuntimeError("its Chromecast didn't appear after the power button")
             await asyncio.sleep(float(t.get("input_wait") or 10))
-            await tvp.command(tv_id, "show")
+            await tvp.command(tv_id, "show", athaan=True)
             log.info("lights: athaan for %s: the %s TV switched on, with the dashboard", name, room_name)
             logbook.record("lights", f"{room_name}: the TV on for the athaan ({name})", "tv", room=room_name)
             # Afterwards: the presence logic's to switch off, once the card's gone (not before:

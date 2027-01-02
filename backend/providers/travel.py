@@ -189,6 +189,14 @@ class Travel(Provider):
         """Each stop in `bus_stops` (TfL ids, as config lists them) with its routes' next buses:
         [{letter, name, towards, routes: [{route, destination, at: [unix seconds]}]}], soonest route first."""
         ids = [str(x) for x in self.settings.get("bus_stops") or []]
+        # Buses not worth showing (one at or near the end of its route, say): `skip_buses:` lists
+        # {route, destination}, the destination matched as part of TfL's name, any case. Left out
+        # here, so no screen, page or the speaker shows them.
+        skip = [(str(x.get("route", "")).lower(), str(x.get("destination", "")).lower()) for x in self.settings.get("skip_buses") or []]
+
+        def skipped(a: dict[str, Any]) -> bool:
+            line, dest = str(a.get("lineName") or "").lower(), str(a.get("destinationName") or "").lower()
+            return any((not r or r == line) and d and d in dest for r, d in skip)
 
         async def one(sid: str) -> dict[str, Any]:
             stop = await self._stop(sid)
@@ -198,7 +206,7 @@ class Travel(Provider):
             routes: dict[str, dict[str, Any]] = {}
             for a in sorted(r.json(), key=lambda a: a.get("timeToStation", 0)):
                 secs = int(a.get("timeToStation") or 0)
-                if secs > BUS_AHEAD:
+                if secs > BUS_AHEAD or skipped(a):
                     continue
                 route = routes.setdefault(a.get("lineName") or "?", {"route": a.get("lineName") or "?", "destination": a.get("destinationName") or "", "at": []})
                 at = round(now + secs)
